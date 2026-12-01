@@ -28,3 +28,4 @@ Append-only. Newest entries at the bottom.
 - [2026-11-30] chore | backfilled levels on 231 notes (Sonnet, frontmatter only, judged mostly from headings): 26 junior, 147 junior+mid, 16 mid, 35 mid+senior, 7 all three
 - [2026-12-01] docs | +enrich skill (deep, complete coverage of a topic or subtopic the human picks) + interview skill (notes/<Topic>/Interview/ bank, easy → expert, answers link lessons, gaps filled in lessons first); Interview + Interview Map templates; AGENTS.md, lesson, organize, Map template, dashboard updated
 - [2026-12-01] docs | enrich reframed: coverage (concepts covered, how fully), not level; nerd stays a level beyond senior, on request
+- [2026-12-01] ingest | src 2026-12-01 elasticsearch docs → +Elasticsearch topic (new), 15 lessons + entry note (ES 9.5.7, verified on a local 9.5.7 node; 3 Sonnet writers); practice notes not written

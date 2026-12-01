@@ -167,6 +167,13 @@
         "a": 1,
         "rgb": 4906624
       }
+    },
+    {
+      "query": "path:\"notes/Elasticsearch\"",
+      "color": {
+        "a": 1,
+        "rgb": 3718648
+      }
     }
   ],
   "collapse-display": true,
