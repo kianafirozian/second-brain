@@ -46,6 +46,31 @@ tags: [interview, front-end-interview, typescript]
 >
 > Practical differences: `extends` reports conflicts between properties as an error at the declaration, while `&` silently produces `never` for conflicting property types. The compiler also caches interface relationships, so very large intersections can be slower to check than an equivalent `interface ... extends`.
 >
+> **Example:**
+>
+> ```ts
+> // interface: object contracts, extendable, mergeable
+> interface Product { id: string; title: string; price: number }
+> interface CartLine extends Product { qty: number }
+>
+> // Merging: add a field a third-party script puts on window
+> declare global {
+>   interface Window { dataLayer: Record<string, unknown>[] }
+> }
+> window.dataLayer.push({ event: 'checkout' });
+>
+> // type: unions, tuples, generics over anything
+> type OrderStatus = 'pending' | 'paid' | 'shipped';
+> type Paged<T> = { items: T[]; nextCursor: string | null };
+> type ProductPage = Paged<Product>;
+>
+> interface A { id: string }
+> interface B extends A { id: number }   // ✗ error reported right here
+> type C = A & { id: number };           // compiles, but C['id'] is never
+> ```
+>
+> Declaration merging is how you type globals added by scripts. Unions like `OrderStatus` can only be written with `type`.
+>
 > **Common wrong answer:** "Interfaces are for classes and types are for everything else" or "they're identical". They overlap a lot, but merging and union support are real differences.
 >
 > **Follow-ups:** "Can a class implement a `type`?" → Yes, if the type is an object type (not a union). · "When is merging dangerous?" → Two files accidentally declaring the same global interface silently combine.
@@ -76,6 +101,30 @@ tags: [interview, front-end-interview, typescript]
 > ```
 >
 > Use `unknown` for `JSON.parse`, `catch (e)` (with `useUnknownInCatchVariables`, part of `strict`), postMessage data and API responses before validation (Zod, Valibot). Use `never` for exhaustiveness checks and to remove members in conditional types.
+>
+> **Example:**
+>
+> ```ts
+> async function placeOrder(body: { cartId: string }) {
+>   try {
+>     const res = await fetch('/api/orders', { method: 'POST', body: JSON.stringify(body) });
+>     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+>     return (await res.json()) as unknown;      // validate before use
+>   } catch (e) {                                // e: unknown under strict
+>     // e.message                               // ✗ error: 'e' is of type 'unknown'
+>     const message = e instanceof Error ? e.message : String(e);
+>     toast.error(`Order failed: ${message}`);
+>     return null;
+>   }
+> }
+>
+> const data: any = await res.json();
+> data.totl.toFixed(2);   // compiles with any, crashes at runtime
+>
+> function fail(msg: string): never { throw new Error(msg); }
+> ```
+>
+> `unknown` forces a check before use, so the compiler stops you from assuming the shape of errors and API data. `any` skips every check.
 >
 > **Common wrong answer:** "`unknown` is the same as `any` but stricter about assignment." The key point is that you can't *use* an `unknown` value until you narrow it.
 >
@@ -130,6 +179,29 @@ tags: [interview, front-end-interview, typescript]
 > ```
 >
 > TypeScript is also *structurally* typed: two types with the same shape are compatible, regardless of their names.
+>
+> **Example:**
+>
+> ```ts
+> import { z } from 'zod';
+>
+> const Order = z.object({
+>   id: z.string(),
+>   total: z.number().nonnegative(),
+>   status: z.enum(['pending', 'paid', 'shipped']),
+> });
+> type Order = z.infer<typeof Order>;     // one source for the type AND the runtime check
+>
+> export async function getOrder(id: string): Promise<Order> {
+>   const res = await fetch(`/api/orders/${id}`);
+>   const parsed = Order.safeParse(await res.json());
+>   if (!parsed.success) throw new Error(`Bad order payload: ${parsed.error.message}`);
+>   return parsed.data;
+> }
+> // backend sends total: "120" (a string) → rejected here, not deep inside the UI
+> ```
+>
+> The type disappears at build time, but the schema runs in the browser. `z.infer` keeps the two in sync.
 >
 > **Follow-ups:** "So why use `unknown` for API data?" → It forces a validation step before use.
 >

@@ -48,6 +48,28 @@ tags: [interview, front-end-interview, accessibility]
 >
 > A quick check: can you use it with the keyboard alone, and does VoiceOver or NVDA announce the name, role, expanded state and the current option?
 >
+> **Example (real case):** a "City" autocomplete in an address form, built with divs. Arrow keys do nothing and the screen reader doesn't know a list opened.
+>
+> ```tsx
+> // fix: use a component that already implements the APG combobox pattern
+> import Autocomplete from "@mui/material/Autocomplete";
+> import TextField from "@mui/material/TextField";
+>
+> <Autocomplete
+>   options={cities}                         // [{ id: 1, name: "Tabriz" }, …]
+>   getOptionLabel={(c) => c.name}
+>   noOptionsText="No city found"
+>   renderInput={(params) => <TextField {...params} label="City" />}
+> />
+>
+> // test the keyboard behavior like a user
+> await user.type(screen.getByRole("combobox", { name: "City" }), "Tab");
+> await user.keyboard("{ArrowDown}{Enter}");
+> expect(screen.getByRole("combobox", { name: "City" })).toHaveValue("Tabriz");
+> ```
+>
+> Result: the combobox role, `aria-expanded`, active option and keyboard support come built in, and the test proves they work.
+>
 > **Common wrong answer:** "I added `role="listbox"`, so it's accessible." Roles promise behaviors; without keyboard support the promise is broken.
 >
 > **Follow-ups:** "When should you just use native `<select>`?" → short, simple option lists, especially on mobile, where the native picker is the best UX.
@@ -90,6 +112,26 @@ tags: [interview, front-end-interview, accessibility]
 > Process matters as much as tools: put a11y acceptance criteria in tickets, include keyboard and screen-reader checks in the PR checklist, fix issues in design-system components (one fix helps every screen), and do periodic manual audits of key flows (sign-up, checkout, order tracking).
 >
 > Testing Library's guidance to query by role and name (`getByRole("button", { name: "Save" })`) means tests fail when an element loses its accessible name. That's a free regression check.
+>
+> **Example (real case):** an axe check in a component test finds a coupon field labelled only by its placeholder.
+>
+> ```tsx
+> import { axe } from "jest-axe";   // Vitest: the vitest-axe package has the same API
+>
+> test("checkout form has no axe violations", async () => {
+>   const { container } = render(<CheckoutForm />);
+>   expect(await axe(container)).toHaveNoViolations();
+> });
+> // fails with:
+> //   label: Form elements must have labels
+> //   <input name="coupon" placeholder="Coupon code">
+>
+> // fix
+> <label htmlFor="coupon">Coupon code</label>
+> <input id="coupon" name="coupon" placeholder="e.g. OFF10" />
+> ```
+>
+> Axe found it in milliseconds. A keyboard run is still needed to check that Tab moves through the form in a sensible order.
 >
 > **Common wrong answer:** "Lighthouse a11y score is 100, so we're accessible." The score only covers automatable rules.
 >

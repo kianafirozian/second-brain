@@ -42,6 +42,27 @@ tags: [interview, front-end-interview, testing]
 >
 > Rules of thumb: test **behavior**, not implementation. Every bug fix gets a regression test at the lowest level that can reproduce it. Keep E2E tests to the journeys where breaking costs money.
 >
+> **Example (real case):** one coupon feature, tested at the three levels, and what each one catches.
+>
+> ```ts
+> // unit: the math (catches rounding and percent bugs)
+> expect(applyCoupon(200_000, { type: "percent", value: 10 })).toBe(180_000);
+>
+> // integration: form + real children + MSW (catches wiring bugs,
+> // e.g. the Apply button is type="button" so Enter does nothing)
+> render(<Cart />);
+> await user.type(screen.getByLabelText(/coupon/i), "OFF10{Enter}");
+> expect(await screen.findByText(/180,000/)).toBeVisible();
+>
+> // E2E: the whole journey on staging (catches deploy/config bugs,
+> // e.g. the coupon API URL is wrong in production env vars)
+> await page.getByLabel("Coupon").fill("OFF10");
+> await page.getByRole("button", { name: "Apply" }).click();
+> await expect(page.getByText("180,000")).toBeVisible();
+> ```
+>
+> Each layer catches a different kind of bug. That's why you need a mix of all three, not 100% of one.
+>
 > **Common wrong answer:** "100% unit test coverage means it works." Unit tests with mocked children can all pass while the screen is broken.
 >
 > **Follow-ups:** "Where do snapshot tests fit?" → Rarely. They break on every markup change and people approve them without reading. Prefer explicit assertions.
@@ -73,6 +94,23 @@ tags: [interview, front-end-interview, testing]
 > ```
 >
 > Differences worth knowing: `vi` vs `jest` for mocks; Vitest can run tests in a **real browser** (browser mode) in addition to jsdom or happy-dom; both support coverage (Vitest through v8 or istanbul). Migrating is mostly renaming `jest.fn` to `vi.fn` and fixing module mocks.
+>
+> **Example (real case):** upgrading an ESM-only package breaks Jest but not Vitest.
+>
+> ```bash
+> # after: npm i nanoid@5   (ESM-only)
+> npx jest
+> #  SyntaxError: Cannot use import statement outside a module
+> #  > 1 | import { nanoid } from "nanoid";
+>
+> # Jest workaround: transform that package too (jest.config.js)
+> #  transformIgnorePatterns: ["/node_modules/(?!nanoid)/"]
+>
+> npx vitest run
+> #  ✓ src/cart/cart.test.ts (12 tests) 180ms
+> ```
+>
+> Vitest uses the same ESM pipeline as Vite, so ESM-only dependencies work with no extra configuration.
 >
 > **Follow-ups:** "jsdom vs happy-dom?" → happy-dom is faster but less complete. jsdom is the safer default.
 >

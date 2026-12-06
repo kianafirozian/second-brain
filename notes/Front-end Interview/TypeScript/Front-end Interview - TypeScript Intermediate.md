@@ -51,6 +51,25 @@ tags: [interview, front-end-interview, typescript]
 >
 > The same pattern powers typed `pick`, `sortBy(items, key)` and form field helpers (`setField('email', value)` where `value` must match the field's type).
 >
+> **Example:**
+>
+> ```ts
+> type SignupForm = { email: string; age: number; terms: boolean };
+>
+> function setField<K extends keyof SignupForm>(
+>   form: SignupForm, key: K, value: SignupForm[K],
+> ): SignupForm {
+>   return { ...form, [key]: value };
+> }
+>
+> let form: SignupForm = { email: '', age: 0, terms: false };
+> form = setField(form, 'email', 'sara@example.com');   // ✓
+> form = setField(form, 'terms', true);                 // ✓
+> form = setField(form, 'age', '30');                   // ✗ string is not assignable to number
+> ```
+>
+> The value's type follows the key, the same trick as `getProp`. This is how form libraries type `setValue(name, value)`.
+>
 > **Common wrong answer:** `function getProp(obj: any, key: string)`. It compiles, but you lose all type information.
 >
 > **Follow-ups:** "Type a `pick(obj, keys)`." → `<T, K extends keyof T>(o: T, keys: K[]): Pick<T, K>`. · "What if `obj` can be `null`?" → constrain or narrow first; `keyof null` is `never`.

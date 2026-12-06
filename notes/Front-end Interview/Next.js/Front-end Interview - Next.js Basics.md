@@ -42,6 +42,36 @@ tags: [interview, front-end-interview, nextjs]
 >
 > In the App Router you don't pick a mode per page with a function name. A route is static by default and becomes dynamic when it uses request-time data (`cookies()`, `headers()`, `searchParams`, uncached fetches). Client components still SSR their first HTML and then hydrate.
 >
+> **Example:**
+>
+> A shop on Next 15. This is what `next build` prints, and the bug that silently turns every page into SSR:
+>
+> ```text
+> Route (app)                    Size   First Load JS
+> ┌ ○ /about                      1.2 kB   98 kB     ← SSG: HTML built once
+> ├ ● /products/[slug]            3.4 kB  104 kB     ← SSG + ISR (generateStaticParams, revalidate 300)
+> │   ├ /products/samsung-a55
+> │   └ [+97 more paths]
+> ├ ƒ /cart                       2.1 kB  101 kB     ← SSR: reads cookies() on every request
+> └ ○ /account/orders             1.8 kB  112 kB     ← static shell, orders fetched in the browser (CSR)
+> ○ Static   ● SSG   ƒ Dynamic
+> ```
+>
+> ```tsx
+> // ❌ app/layout.tsx: currency read from a cookie in the ROOT layout
+> export default async function RootLayout({ children }) {
+>   const currency = (await cookies()).get('currency')?.value ?? 'IRT'
+>   return <html lang="fa" dir="rtl"><body><Header currency={currency} />{children}</body></html>
+> }
+> // next build now shows ƒ for /about and /products/[slug] too.
+> // Product TTFB goes from ~50 ms (CDN hit) to ~400 ms (server render per request).
+>
+> // ✅ keep the layout static; read the cookie in a small client component
+> // <Header><CurrencySwitcher /></Header>   ('use client', reads document.cookie)
+> ```
+>
+> Expected result: after the fix, the build output shows ○/● again for the product pages, and only `/cart` stays ƒ.
+>
 > **Common wrong answer:** "Client components aren't server-rendered." They are, for the initial HTML; they just also ship JS and hydrate.
 >
 > **Follow-ups:** "What would you use for an e-commerce product page?" → ISR/static with on-demand revalidation for content, plus client or streamed parts for price, stock and the cart.
@@ -68,6 +98,33 @@ tags: [interview, front-end-interview, nextjs]
 > ```
 >
 > Key differences: in the App Router, components are Server Components by default and fetch data with `async`/`await` directly; layouts don't re-render on navigation; data loading streams with Suspense. In the Pages Router, everything is a client component and data comes in through page-level functions.
+>
+> **Example:**
+>
+> The same "order details" page in both routers, and the behavior difference users notice:
+>
+> ```tsx
+> // Pages Router: pages/account/orders/[id].tsx
+> export const getServerSideProps = async ({ params, req }) => {
+>   const order = await api.getOrder(params.id, req.cookies.session)
+>   return { props: { order } }              // whole page, sent as JSON + hydrated
+> }
+> export default function OrderPage({ order }) {
+>   return <AccountShell><OrderDetails order={order} /></AccountShell>
+> }
+>
+> // App Router: app/account/layout.tsx  (sidebar with a search box)
+> export default function AccountLayout({ children }) {
+>   return <div className="account"><OrdersSidebar />{children}</div>
+> }
+> // app/account/orders/[id]/page.tsx
+> export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+>   const order = await getOrder((await params).id)
+>   return <OrderDetails order={order} />
+> }
+> ```
+>
+> Behavior: type "Samsung" in the sidebar search, then click another order. In the Pages Router the whole page re-renders and the search box is cleared. In the App Router only `page.tsx` changes, so the sidebar and its text stay.
 >
 > **Follow-ups:** "Can you migrate gradually?" → Yes, route by route; the two routers coexist.
 >
@@ -104,6 +161,29 @@ tags: [interview, front-end-interview, nextjs]
 > ```
 >
 > Things to know: remote images need `images.remotePatterns` in `next.config`; the optimizer runs on your server (or a custom loader / CDN), which costs CPU when self-hosting; the LCP image needs `priority` (newer versions also accept `preload`/`fetchPriority`; check yours). `next/font` is the third built-in worth mentioning: it self-hosts fonts and adds size-adjusted fallbacks to cut CLS.
+>
+> **Example:**
+>
+> Product grid with images from the shop's CDN. Two bugs you meet on day one:
+>
+> ```tsx
+> // ❌ 1. remote image without config
+> <Image src="https://cdn.shop.ir/p/a55.jpg" alt="Galaxy A55" width={300} height={300} />
+> // Error: Invalid src prop ... hostname "cdn.shop.ir" is not configured under images in next.config
+>
+> // ✅ next.config.ts
+> images: { remotePatterns: [{ protocol: 'https', hostname: 'cdn.shop.ir', pathname: '/p/**' }] }
+>
+> // ❌ 2. plain <img> in a card: no size reserved, the grid jumps when images load
+> <img src={p.image} alt={p.name} />
+>
+> // ✅ fixed-ratio box + fill: space is reserved before the image arrives
+> <div style={{ position: 'relative', aspectRatio: '1 / 1' }}>
+>   <Image src={p.image} alt={p.name} fill sizes="(max-width: 768px) 50vw, 25vw" />
+> </div>
+> ```
+>
+> Expected: the grid no longer shifts while images load (CLS on the listing drops to about 0), and phones download a ~400px image instead of the full-size original.
 >
 > **Learn it:** _No vault lesson yet._
 

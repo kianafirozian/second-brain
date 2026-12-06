@@ -42,6 +42,14 @@ tags: [interview, front-end-interview, behavioral]
 > 6. **Risks:** uploads on bad networks → spike resumable uploads early.
 > 7. **Rollout:** flag for one city → monitor → expand.
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** The PM's brief was one line: "Let users book a car inspection at home."
+> - **T:** Scope the feature and lead the frontend.
+> - **A:** In a one-hour session with the PM and ops, we agreed on the goal (bookings without phone calls) and listed the open questions (cities, payment, time slots). Slice 1 was: pick a city and a slot, confirm by SMS, no payment. We wrote the API contract with backend the same day, and I built against MSW mocks. Payment and rescheduling became slices 2 and 3.
+> - **R:** Slice 1 shipped for Tehran in 3 weeks, and 35% of bookings moved from the call center to the app in the first month.
+>
+> *What the interviewer listens for:* They listen for questions before code, a thin end-to-end slice, an early API contract and a measurable goal.
+>
 > **Red flags:** starting to code immediately; a giant design document with no slices; never asking questions.
 >
 > **Follow-ups:** "The deadline is cut in half?" → Cut scope, not quality. Ship slice 1 and say clearly what's deferred.
@@ -63,6 +71,14 @@ tags: [interview, front-end-interview, behavioral]
 >
 > **Also mention:** adjusting to how each person learns, safe space for questions, not grabbing the keyboard, and celebrating progress in public.
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** A junior joined who knew React basics but avoided async code and tests. Their PRs took 4–5 review rounds.
+> - **T:** I was their onboarding buddy for the first quarter.
+> - **A:** We held a weekly 30-minute 1:1 with one learning goal each time. Their first tasks were bug fixes in order history. We paired on their first React Query feature, my review comments explained the why and linked the docs, and after a month they wrote the tests first.
+> - **R:** Within 3 months they owned the order-tracking page end to end and their PRs needed 1–2 rounds. Our pairing notes became the team's onboarding doc.
+>
+> *What the interviewer listens for:* They want a real person's growth with a before and after, and to hear that you gave them ownership step by step instead of fixing their code yourself.
+>
 > **Red flags:** "I just fix their code"; mentoring only by answering questions; condescension.
 >
 > **Learn it:** _No vault lesson yet._
@@ -82,6 +98,14 @@ tags: [interview, front-end-interview, behavioral]
 > - **Big items** (framework migration): an RFC, incremental strangler-fig migration, metrics.
 >
 > **Skeleton story:** "At [company], [module] was [problem]. I measured [cost], proposed [plan] to [PM/lead], and we reserved [20%] of two sprints for it. Afterwards [metric improved], and the next feature in that area took [less time]."
+>
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** Our checkout form was one 1,800-line component with copy-pasted validation. Every change took about 3 days, and it caused 30% of our frontend bugs.
+> - **T:** Get the PM to give it time without stopping the roadmap.
+> - **A:** I showed the bug data and the lead time per change from Jira and asked for 20% of two sprints. I refactored it together with the planned "new payment method" feature: React Hook Form with a Zod schema, 6 step components, and tests written first.
+> - **R:** The next checkout change took 1 day, and checkout bugs fell from about 12 to 3 a month.
+>
+> *What the interviewer listens for:* They want debt framed as business cost, paid down alongside feature work, and a measured result. They don't want to hear "stop everything and rewrite".
 >
 > **Red flags:** "Stop features for a quarter to rewrite"; or "debt never matters, we ship".
 >

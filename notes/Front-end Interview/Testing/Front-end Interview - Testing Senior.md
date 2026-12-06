@@ -46,6 +46,30 @@ tags: [interview, front-end-interview, testing]
 >
 > Senior extras: run E2E against a **preview deploy**, seed data through an API instead of the UI, reuse logged-in state (`storageState`), and keep traces or videos on failure.
 >
+> **Example (real case):** logging in through the UI before every test made the suite take 12 minutes. Log in once and reuse the session.
+>
+> ```ts
+> // tests/auth.setup.ts
+> import { test as setup, expect } from "@playwright/test";
+> setup("log in", async ({ page }) => {
+>   await page.goto("/login");
+>   await page.getByLabel("Mobile number").fill("09120000000");
+>   await page.getByLabel("Code").fill("123456");                     // test OTP on staging
+>   await page.getByRole("button", { name: "Log in" }).click();
+>   await expect(page.getByRole("link", { name: "My orders" })).toBeVisible();
+>   await page.context().storageState({ path: "playwright/.auth/user.json" });
+> });
+>
+> // playwright.config.ts
+> projects: [
+>   { name: "setup", testMatch: /.*\.setup\.ts/ },
+>   { name: "chromium", dependencies: ["setup"],
+>     use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" } },
+> ],
+> ```
+>
+> Result: every test starts already logged in, and the suite runs in parallel in a few minutes.
+>
 > **Common wrong answer:** "Cypress can't do X at all." Many limits have workarounds now (`cy.origin`). The difference is the architecture and how much friction you hit.
 >
 > **Follow-ups:** "How do you test logged-in flows fast?" → Log in once in a setup project, save the `storageState`, and reuse it in every test.
@@ -72,6 +96,27 @@ tags: [interview, front-end-interview, testing]
 > - Unit and integration: a fresh QueryClient and store per test, `vi.useFakeTimers()` for time, `server.resetHandlers()`, and no reliance on test order (run with `--sequence.shuffle`).
 > - E2E: unique data per test (`order-${testInfo.workerIndex}-${Date.now()}`), seeding through the API, `prefers-reduced-motion` or disabled animations, stable selectors (roles, not CSS chains), and wait on network responses (`page.waitForResponse`) when needed.
 > - Environment: pin browser versions, pin the timezone and locale (Persian dates), and give CI containers enough resources.
+>
+> **Example (real case):** "Delivery: tomorrow" passes on laptops in Tehran but fails in CI every night after 20:30.
+>
+> ```ts
+> // bug: depends on the real clock and the machine's time zone (CI runs in UTC,
+> // so between 20:30 UTC and midnight it is already "tomorrow" in Tehran)
+> await expect(page.getByText("Delivery: tomorrow")).toBeVisible();
+>
+> // fix (Playwright): fixed time zone and clock
+> // playwright.config.ts
+> use: { timezoneId: "Asia/Tehran", locale: "fa-IR" },
+> // in the test
+> await page.clock.setFixedTime(new Date("2026-12-06T10:00:00+03:30"));
+> await page.goto("/product/42");
+> await expect(page.getByText("Delivery: tomorrow")).toBeVisible();
+>
+> // fix (Vitest): TZ=Asia/Tehran in the test script, and
+> vi.setSystemTime(new Date("2026-12-06T10:00:00+03:30"));
+> ```
+>
+> Result: the test gives the same answer at any hour and on any machine.
 >
 > **Common wrong answer:** "Increase the timeout." That hides the race and slows the suite.
 >

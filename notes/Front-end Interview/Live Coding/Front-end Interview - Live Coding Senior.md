@@ -77,6 +77,26 @@ tags: [interview, front-end-interview, live-coding]
 >
 > Discussion points: a `Set` ignores duplicate registrations (say whether you want that); typed events give autocomplete on event names and arguments; rethrowing listener errors asynchronously keeps other listeners running while still reporting the error; and a max-listeners warning helps catch leaks.
 >
+> **Example:** cart badge across components
+>
+> ```tsx
+> // One typed bus shared by the header and the cart page
+> type AppEvents = { "cart:changed": [count: number]; "auth:logout": [] };
+> export const bus = new Emitter<AppEvents>();
+>
+> function CartBadge() {
+>   const [count, setCount] = useState(0);
+>   useEffect(() => bus.on("cart:changed", setCount), []); // returns the unsubscribe
+>   return <span aria-label={`${count} items in cart`}>{count}</span>;
+> }
+>
+> // Cart page, after an item is added:
+> bus.emit("cart:changed", 3);      // badge shows 3
+> bus.emit("cart:changed", "3");    // TypeScript error: string is not a number
+> ```
+>
+> Returning the unsubscribe function from the effect is the whole point. Without it, every visit to a page adds another listener, and after 10 visits one event runs 10 handlers.
+>
 > **Follow-ups:** "Why return an unsubscribe function?" → it's easy to use in React effect cleanups: `useEffect(() => bus.on(...), [])`.
 >
 > **Learn it:** [[JavaScript Collections and Immutability]] · [[JavaScript Error Handling]]
@@ -128,6 +148,24 @@ tags: [interview, front-end-interview, live-coding]
 > Why jitter: if a server goes down and 10,000 clients all retry at exactly 300 ms, 600 ms, 1,200 ms, they hit it in synchronized waves (a "thundering herd"). Random delays spread the load.
 >
 > Other points: only retry **idempotent** operations, or send an idempotency key with POSTs (important for orders and payments). Honor a `Retry-After` header on 429/503. Query libraries already retry with backoff (TanStack Query retries failed queries by default), so don't stack two layers of retries.
+>
+> **Example:** payment status check
+>
+> ```ts
+> // After checkout, confirm the payment. The gateway returns 503 during its deploys.
+> const controller = new AbortController();
+> const payment = await retry(() => api.get(`/payments/${paymentId}`), {
+>   retries: 4,
+>   baseMs: 500,
+>   signal: controller.signal,
+>   shouldRetry: (e: any) => !e.status || e.status >= 500 || e.status === 429,
+> });
+> // Timeline: 503 → wait 0–500 ms → 503 → wait 0–1000 ms → 200 { status: "paid" }
+> // 404 (wrong id): throws at once, retrying can't fix it.
+> // User leaves the page: controller.abort() rejects the pending wait immediately.
+> ```
+>
+> Checked in Node with this exact `retry`: two 503s and then success, a 404 that tried only once, and an abort that stopped a 5-second wait after 50 ms. A GET is safe to retry. A POST that creates the payment needs an idempotency key.
 >
 > **Follow-ups:** "How do you test it?" → fake timers (`vi.useFakeTimers()`), a mock `fn` that fails twice then succeeds, and assert on the call count and delays.
 >
@@ -192,6 +230,31 @@ tags: [interview, front-end-interview, live-coding]
 > - **Highlight safely:** split the string and wrap the match in `<mark>`; never inject it as HTML (XSS).
 > - **Persian input:** normalize Arabic vs Persian characters (ي/ی, ك/ک) and digits before matching.
 > - **Mobile:** `inputMode`, and enough tap target size.
+>
+> **Example:** safe match highlighting
+>
+> **Bug:** highlighting with HTML strings is an XSS hole.
+>
+> ```tsx
+> // A product named `<img src=x onerror=alert(1)> pad` runs script in the dropdown
+> <li dangerouslySetInnerHTML={{ __html: p.name.replace(q, `<mark>${q}</mark>`) }} />
+> ```
+>
+> **Fix:** the `Highlight` component used above. Split the text and let React escape it.
+>
+> ```tsx
+> function Highlight({ text, query }: { text: string; query: string }) {
+>   const i = text.toLowerCase().indexOf(query.toLowerCase());
+>   if (!query || i < 0) return <>{text}</>;
+>   return <>{text.slice(0, i)}<mark>{text.slice(i, i + query.length)}</mark>{text.slice(i + query.length)}</>;
+> }
+> // <Highlight text="Brake pad (front)" query="pad" />
+> // → Brake <mark>pad</mark> (front)
+> // <Highlight text="<img src=x onerror=alert(1)> pad" query="pad" />
+> // → &lt;img src=x onerror=alert(1)&gt; <mark>pad</mark>   (shown as text, never run)
+> ```
+>
+> Both outputs were checked with `renderToStaticMarkup`. Product names come from sellers, so treat them as untrusted input.
 >
 > **Follow-ups:** "How do you test it?" → RTL with `user-event` typing, MSW for the API, fake timers for the debounce, and assertions with `getByRole("option")`.
 >

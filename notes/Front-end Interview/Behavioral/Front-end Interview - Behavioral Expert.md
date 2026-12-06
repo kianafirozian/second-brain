@@ -39,6 +39,14 @@ tags: [interview, front-end-interview, behavioral]
 > - **A:** "After [N months], [symptom: stale data bugs / a 300 KB bundle / slow onboarding]. I [measured it], [wrote a short RFC], and we [migrated to React Query step by step / replaced it]."
 > - **R:** "[Bugs dropped / bundle −x KB]. What I changed: I now [write an ADR with exit criteria / spike first / ask for a second opinion on irreversible choices]."
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** On a new admin dashboard, I put all server data in Redux with hand-written thunks, because the team already knew Redux.
+> - **T:** The goal was to ship fast with familiar tools.
+> - **A:** Six months later we had stale-data bugs and about 120 lines of boilerplate per endpoint. I counted that 14 of our 40 bugs were stale data, wrote an RFC, and we moved server state to TanStack Query one page at a time, keeping Redux only for UI state.
+> - **R:** Stale-data bugs dropped to almost zero, and a new endpoint took about 15 lines. Now every library choice gets a short ADR that says when we'd reverse it.
+>
+> *What the interviewer listens for:* They want honest ownership, the reasoning you had at the time, how you noticed the problem, and a lasting process change, with no blaming.
+>
 > **Red flags:** a fake weakness ("I care too much"); blaming others; a mistake with no lesson; not being able to name one at all.
 >
 > **Follow-ups:** "How do you tell reversible decisions from irreversible ones?" → Move fast on two-way doors, slow down and get review on one-way doors.
@@ -59,6 +67,14 @@ tags: [interview, front-end-interview, behavioral]
 >
 > **Techniques:** analogies (a cache is "a photocopy we keep near the door"); numbers over adjectives; showing a prototype or a Lighthouse comparison; making the cost of *not* doing it visible.
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** Before a campaign, marketing asked to load a live-chat widget, two analytics tags and a heatmap tool on the landing page.
+> - **T:** Explain to the head of marketing why loading all of them up front would hurt the campaign.
+> - **A:** I didn't say "main-thread blocking". I showed a side-by-side video in which the page appeared 2.5 s later on a cheap phone. I gave three options: everything up front (our past data suggested about 10% fewer sign-ups), load the scripts after the page is usable (same data, one day of work), or chat only on the pricing page. I recommended the second.
+> - **R:** They chose it. LCP stayed under 2.5 s, and the campaign converted 8% better than the previous one.
+>
+> *What the interviewer listens for:* They listen for no jargon, options with business numbers, a clear recommendation, and the decision written down.
+>
 > **Red flags:** jargon dumps; one option presented as the only one; sounding condescending.
 >
 > **Learn it:** _No vault lesson yet._
@@ -77,6 +93,14 @@ tags: [interview, front-end-interview, behavioral]
 > 4. **Decision meeting:** address the concerns (learning curve, SSR hydration).
 > 5. **Rollout:** new code uses the new approach, old code migrates when touched, a lint rule bans the old pattern in new files, and pairing sessions plus a short guide help people learn it.
 > 6. **Review after 2 months:** check the metrics and keep it or roll back.
+>
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** Our Next.js app used the Pages Router. Data loading was duplicated between `getServerSideProps` and client hooks, and pages shipped 300 KB of JS.
+> - **T:** Get the team to move to the App Router without a risky big-bang rewrite.
+> - **A:** I wrote a 2-page RFC (problem, options, exit criteria), migrated the blog as a proof of concept, and shared the result: 45% less JS on those pages. From then on new pages went in `app/` and old pages moved when someone touched them. I ran two workshops and wrote a short server-vs-client components guide.
+> - **R:** Within 4 months 70% of routes had moved with no TTFB regression, and the two developers who had been skeptical now review App Router PRs.
+>
+> *What the interviewer listens for:* They want influence without authority: start from the problem, prove it on a real feature, move step by step, measure it and keep a way to roll back.
 >
 > **Red flags:** "I'd just start using it"; mandating it without consulting the team; rewriting everything at once; adopting a tool because it's trendy.
 >

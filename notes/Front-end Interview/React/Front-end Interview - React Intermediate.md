@@ -54,6 +54,36 @@ tags: [interview, front-end-interview, react]
 >
 > Measure with the React Profiler before and after. Memoization costs memory and a dependency comparison every render.
 >
+> **Example:**
+>
+> ```tsx
+> // Product catalog: 3,000 products, a search box and a "compare" drawer
+> function Catalog({ products }: { products: Product[] }) {
+>   const [query, setQuery] = useState("");
+>   const [compareOpen, setCompareOpen] = useState(false);
+>
+>   const visible = useMemo(                                // ~25 ms to filter + sort
+>     () => products.filter(p => p.title.includes(query)).sort(byPrice),
+>     [products, query]
+>   );
+>   const addToCart = useCallback((id: string) => cart.add(id), []);
+>
+>   return (
+>     <>
+>       <input value={query} onChange={e => setQuery(e.target.value)} />
+>       <button onClick={() => setCompareOpen(o => !o)}>Compare</button>
+>       <ProductGrid items={visible} onAdd={addToCart} />   {/* memo'd */}
+>     </>
+>   );
+> }
+> // Profiler, toggling "Compare":
+> //   without useMemo/useCallback → ProductGrid renders, 25 ms filter + 40 ms grid
+> //   with them                   → ProductGrid skipped, ~1 ms total
+> // Typing in the search box still re-renders the grid: that's correct, the data changed.
+> ```
+>
+> Memoize after measuring. Here it pays off because the filter is slow and `ProductGrid` is big; on a 10-item list it would only add noise.
+>
 > **Common wrong answer:** "`useCallback` makes the function faster." It doesn't; it only keeps the same reference.
 >
 > **Follow-ups:** "What does React Compiler need from your code?" → that it follows the Rules of React (pure render, no mutating props/state); it skips components it can't prove safe.
@@ -90,6 +120,32 @@ tags: [interview, front-end-interview, react]
 > - Storing a displayed value in a ref is a bug: the screen won't update.
 > - In React 19, `ref` is a regular prop on function components, so `forwardRef` is no longer needed for new code.
 > - Callback refs (`ref={node => …}`) run when the node attaches or detaches, which is useful for measuring. In React 19 they can return a cleanup function.
+>
+> **Example:**
+>
+> ```tsx
+> // Search box with debounce: the timer id is bookkeeping, the results are UI
+> function ProductSearch() {
+>   const [results, setResults] = useState<Product[]>([]);  // shown → state
+>   const timer = useRef<number | undefined>(undefined);     // not shown → ref
+>   const lastQuery = useRef("");                            // for analytics, not shown
+>
+>   function onChange(e: React.ChangeEvent<HTMLInputElement>) {
+>     const q = e.target.value;
+>     lastQuery.current = q;
+>     clearTimeout(timer.current);
+>     timer.current = window.setTimeout(async () => {
+>       setResults(await searchProducts(q));                 // one request after 300 ms
+>     }, 300);
+>   }
+>   useEffect(() => () => clearTimeout(timer.current), []);  // cancel on unmount
+>   return <><input onChange={onChange} /><ResultList items={results} /></>;
+> }
+> // Typing "iphone" fast: 6 keystrokes, 0 re-renders while typing, 1 request, 1 re-render.
+> // If timer were useState: 6 extra re-renders for a value nobody sees.
+> ```
+>
+> Rule of thumb: if the JSX reads it, it's state. If only event handlers and effects read it, it's a ref.
 >
 > **Common wrong answer:** "Refs are for DOM elements only." They're a general mutable box.
 >
@@ -190,6 +246,33 @@ tags: [interview, front-end-interview, react]
 > - Global safety net: `window.onerror` and `unhandledrejection` for logging.
 >
 > Placement strategy: one boundary around the app (last resort), and smaller ones around independent widgets so one failing chart doesn't blank the page. In Next.js App Router, `error.tsx` creates a boundary per route segment.
+>
+> **Example:**
+>
+> ```tsx
+> // Checkout: a render error is caught, a payment error is not
+> function PayButton({ amount }: { amount: number }) {
+>   const [error, setError] = useState<Error | null>(null);
+>   async function handlePay() {
+>     try {
+>       await api.pay(amount);              // throws "Card declined"
+>     } catch (e) {
+>       setError(e as Error);               // event-handler errors never reach a boundary
+>     }
+>   }
+>   if (error) throw error;                 // optional: re-throw during render → boundary shows
+>   return <button onClick={handlePay}>Pay {amount}</button>;
+> }
+>
+> <ErrorBoundary fallback={<p role="alert">Payment failed. Try another card.</p>}>
+>   <PayButton amount={1_200_000} />
+> </ErrorBoundary>
+> // Without try/catch + setError: the click logs "Uncaught (in promise) Card declined",
+> // the button stays as it was, and the user sees nothing.
+> // With it: the boundary replaces the button with the alert.
+> ```
+>
+> Boundaries only see errors thrown while React renders. Errors from clicks, `await` and timers must be caught by you and turned into state.
 >
 > **Common wrong answer:** "Wrap the app in one boundary and you're done." Users then lose the whole screen for one broken widget.
 >

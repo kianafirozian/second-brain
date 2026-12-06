@@ -36,6 +36,26 @@ tags: [interview, front-end-interview, flashcards, azki]
 >> - **Architecture:** the "new architecture" (JSI, Fabric renderer, TurboModules) replaced the old async JSON bridge with direct JS↔native calls.
 >> - **Expo:** managed builds (EAS), OTA updates and a large set of native modules. It's the default way to start.
 >> - **Shared with web:** hooks, state libraries, React Query, TypeScript types and business logic, which is often a shared package in a monorepo.
+>>
+>> **Example:** a quote list in React Native
+>>
+>> ```tsx
+>> import { FlatList, Pressable, Text, StyleSheet } from "react-native";
+>>
+>> export function QuoteList({ quotes, onPick }) {
+>>   return (
+>>     <FlatList data={quotes} keyExtractor={(q) => q.id}   // virtualized list
+>>       renderItem={({ item }) => (
+>>         <Pressable style={s.row} onPress={() => onPick(item)}>
+>>           <Text style={s.name}>{item.insurer}</Text>
+>>           <Text>{item.price.toLocaleString()} IRR</Text>
+>>         </Pressable>)} />);
+>> }
+>> const s = StyleSheet.create({ row: { flexDirection: "row", justifyContent: "space-between", padding: 16 },
+>>   name: { fontWeight: "600" } });
+>> ```
+>>
+>> On the web this would be `<ul>`, `<li onClick>` and CSS. Here every string must be inside `<Text>`, styles are objects, `flexDirection: "row"` has to be set explicitly, and `FlatList` virtualizes long lists.
 
 > [!question] Card 2 · Experimentation · hard #level/senior
 > **How do you implement feature flags and A/B tests well?**
@@ -47,6 +67,22 @@ tags: [interview, front-end-interview, flashcards, azki]
 >> - **Agree before launch** on the primary metric, guardrail metrics (errors, Web Vitals) and the sample size, and don't stop the test early when it "looks significant".
 >> - **Clean up:** every flag has an owner and an expiry date. Old flags become hidden branches in the code.
 >> - Flags also enable **kill switches** and gradual rollouts.
+>>
+>> **Example:** sticky A/B bucketing
+>>
+>> ```js
+>> // Same user -> same variant on every visit and device. Runs on the server/edge.
+>> function bucket(userId, experiment, percentB = 50) {
+>>   let h = 2166136261;                                   // FNV-1a hash
+>>   for (const ch of `${experiment}:${userId}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+>>   return (h >>> 0) % 100 < percentB ? "B" : "A";
+>> }
+>> bucket("user-981", "one-page-checkout") === bucket("user-981", "one-page-checkout"); // true, always
+>> // Server renders the right variant (no flicker), then logs exposure on render:
+>> // track("exposure", { experiment: "one-page-checkout", variant });
+>> ```
+>>
+>> Hashing `experiment:userId` gives a stable 50/50 split without storing anything (about 49.9% B over 100k test users). Because the server picks the variant, the user never sees the old checkout flash first.
 
 > [!question] Card 3 · Headless CMS · medium #level/mid
 > **How do you integrate a headless CMS (Sanity, Strapi, Contentful)?**
@@ -57,6 +93,24 @@ tags: [interview, front-end-interview, flashcards, azki]
 >> - **Draft/preview mode** lets editors see unpublished content, using a secret preview route that sets a cookie.
 >> - Rich text renders through a serializer (portable text, etc.), never raw `innerHTML` without sanitizing it.
 >> - Images go through the CMS's image CDN with sizes for responsive images.
+>>
+>> **Example:** publish → revalidate webhook
+>>
+>> ```ts
+>> // app/api/revalidate/route.ts: the CMS calls this when an editor hits Publish
+>> import { revalidateTag } from "next/cache";
+>>
+>> export async function POST(req: Request) {
+>>   if (req.headers.get("x-webhook-secret") !== process.env.CMS_WEBHOOK_SECRET)
+>>     return new Response("Unauthorized", { status: 401 });
+>>   const { slug } = await req.json();          // { slug: "winter-tires-guide" }
+>>   revalidateTag(`post:${slug}`, "max");        // Next 16; older versions: one argument
+>>   return Response.json({ revalidated: slug });
+>> }
+>> // The page fetched it with: fetch(url, { next: { tags: [`post:${slug}`] } })
+>> ```
+>>
+>> Pages stay static and fast, yet an editor's change goes live within seconds instead of waiting for the next build. The secret stops anyone else from purging your cache.
 
 > [!question] Card 4 · Storybook · medium #level/mid
 > **What is component-driven development with Storybook?**
@@ -66,6 +120,28 @@ tags: [interview, front-end-interview, flashcards, azki]
 >> - Stories double as **documentation** (autodocs, controls), **interaction tests** (play functions), **a11y checks** (addon-a11y with axe) and **visual regression** tests (Chromatic or screenshot tests).
 >> - Pair it with MSW to mock the network in stories for data-driven components.
 >> - In a design system, Storybook is the catalog that designers and developers agree on.
+>>
+>> **Example:** stories as tests
+>>
+>> ```tsx
+>> // PriceCard.stories.tsx (Storybook 9; v8 imports from "@storybook/test")
+>> import type { Meta, StoryObj } from "@storybook/react-vite";
+>> import { expect, userEvent, within } from "storybook/test";
+>> import { PriceCard } from "./PriceCard";
+>>
+>> const meta = { component: PriceCard, args: { insurer: "Asia", price: 4_200_000 } } satisfies Meta<typeof PriceCard>;
+>> export default meta;
+>> type Story = StoryObj<typeof meta>;
+>> export const Default: Story = {};
+>> export const LongName: Story = { args: { insurer: "Iran Insurance Co. — third-party car cover" } };
+>> export const Selects: Story = { play: async ({ canvasElement }) => {
+>>   const c = within(canvasElement);
+>>   await userEvent.click(c.getByRole("button", { name: /choose/i }));
+>>   await expect(c.getByText(/selected/i)).toBeInTheDocument();
+>> } };
+>> ```
+>>
+>> Each state is a story that designers can review. The `play` function makes it an interaction test, and the long-name story catches overflow bugs before users see them.
 
 > [!question] Card 5 · Agile · easy
 > **Walk through the Scrum ceremonies and your part in them.**
@@ -77,6 +153,17 @@ tags: [interview, front-end-interview, flashcards, azki]
 >> - **Retrospective:** what went well, what to change, and one or two actions with owners.
 >> - **Backlog refinement:** clarify, estimate (story points or t-shirt sizes) and split stories so they're ready.
 >> - Azki asks for this plus the ability to "explain technical concepts to non-technical stakeholders".
+>>
+>> **Example:** a real stand-up update
+>>
+>> ```text
+>> Yesterday: finished the Keycloak refresh-token flow; PR #482 is in review.
+>> Today: fixing the double-refresh race QA found with two tabs open.
+>> Blocker: backend returns 500 instead of 401 for expired tokens.
+>>          I'll sort it out with Ali right after stand-up.
+>> ```
+>>
+>> A good stand-up update takes 30 seconds, is tied to the sprint goal, and names a blocker with a next step. Problem-solving happens after the stand-up, not during it.
 
 ## Related
 

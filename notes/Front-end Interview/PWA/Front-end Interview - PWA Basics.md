@@ -61,6 +61,32 @@ tags: [interview, front-end-interview, pwa]
 >
 > "Progressive" means it works as a normal website everywhere and adds features where the browser supports them. `localhost` counts as secure for development. Chromium fires `beforeinstallprompt` so you can show your own install button; iOS has no such event (users install via Share → Add to Home Screen).
 >
+> **Example:**
+>
+> Real install flow for the courier app: your own Install button in Chromium, instructions on iOS.
+>
+> ```ts
+> let deferredPrompt: any = null
+>
+> window.addEventListener('beforeinstallprompt', (e) => {   // Chromium only
+>   e.preventDefault()                // stop the mini-infobar; we show our own button
+>   deferredPrompt = e
+>   installBtn.hidden = false
+> })
+>
+> installBtn.addEventListener('click', async () => {
+>   deferredPrompt.prompt()
+>   const { outcome } = await deferredPrompt.userChoice    // 'accepted' | 'dismissed'
+>   track('pwa_install_prompt', { outcome })
+>   deferredPrompt = null
+>   installBtn.hidden = true
+> })
+>
+> window.addEventListener('appinstalled', () => track('pwa_installed'))
+> ```
+>
+> Expected: on Android Chrome the button appears once the install criteria are met, and tapping it opens the system dialog. On iPhone the event never fires, so show the "Share → Add to Home Screen" hint instead.
+>
 > **Common wrong answer:** "A PWA is a React Native app" or "a PWA needs an app store."
 >
 > **Learn it:** [[Networking TLS and Certificates]]
@@ -88,6 +114,26 @@ tags: [interview, front-end-interview, pwa]
 > ```
 >
 > Communication with pages goes through `postMessage` (or `BroadcastChannel`). Storage available inside it: Cache Storage and IndexedDB. Its *scope* defaults to the folder it's served from, so serve `sw.js` from the root to control the whole site.
+>
+> **Example:**
+>
+> Two real bugs from teams adding their first service worker:
+>
+> ```js
+> // ❌ 1. scope: the worker file lives under /static/
+> navigator.serviceWorker.register('/static/js/sw.js')
+> // scope = /static/js/ → /orders and / are NOT controlled; the offline page never shows
+> // ✅ serve it from the root (or send the header  Service-Worker-Allowed: /)
+> navigator.serviceWorker.register('/sw.js')
+>
+> // ❌ 2. keeping state in the worker's memory
+> let authToken                                   // set via postMessage on login
+> self.addEventListener('fetch', e => { /* adds authToken to API calls */ })
+> // works for a minute, then the browser stops the idle worker → authToken is undefined
+> // ✅ store what must survive in IndexedDB (or let the page send credentials itself)
+> ```
+>
+> Check with DevTools → Application → Service Workers: it shows the real scope and whether the worker is running or stopped.
 >
 > **Common wrong answer:** "A service worker runs all the time in the background." It runs only when there are events to handle.
 >

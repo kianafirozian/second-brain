@@ -55,6 +55,27 @@ tags: [interview, front-end-interview, performance]
 >
 > Then build a dashboard (Grafana, Kibana or a vendor like Sentry/PostHog) with p75 per route over time, broken down by release, and set budgets: alert if p75 INP on `/checkout` goes over 200 ms for a day. Sample if traffic is large, and don't send personal data in URLs.
 >
+> **Example:**
+>
+> Real regression caught by RUM: release 2.14 made the Pay button slow.
+>
+> ```sql
+> -- ClickHouse-style query over the beacons the web-vitals code sends
+> SELECT route, release, quantile(0.75)(value) AS p75_inp, count() AS n
+> FROM rum
+> WHERE name = 'INP' AND ts > now() - INTERVAL 2 DAY AND route = '/checkout'
+> GROUP BY route, release ORDER BY release;
+> ```
+>
+> ```text
+> route      release  p75_inp  n
+> /checkout  2.13     160      41 210
+> /checkout  2.14     290      38 954   ← alert: > 200 ms for 1 h after deploy
+> top attribution: target = button#pay, longest script = /vendor/gateway-sdk.js (210 ms)
+> ```
+>
+> The attribution pointed straight at a payment SDK that 2.14 started loading synchronously on click. Loading it on page idle brought p75 back to 165 ms. Without the `release` and `target` fields you would only know that "checkout got slower".
+>
 > **Common wrong answer:** "We run Lighthouse before every release."
 >
 > **Learn it:** [[System Design Observability]] · [[Code Quality CI]]
@@ -75,6 +96,29 @@ tags: [interview, front-end-interview, performance]
 > - **Memory:** large in-memory lists, unbounded caches and detached DOM nodes cause GC pauses and tab kills.
 > - **Network:** many users are on unstable mobile data; cache aggressively (service worker), retry with backoff, and design offline states.
 > - **Measure:** segment RUM by `deviceMemory`/device model; test with a real mid/low-end Android phone and remote DevTools.
+>
+> **Example:**
+>
+> Real profile of a courier PWA cold start on a low-end Android phone (remote DevTools via `chrome://inspect`):
+>
+> ```text
+> Main thread, cold start (Galaxy A05)
+>   evaluate app.js            620 ms
+>   JSON.parse(catalog)        880 ms   ← 2.4 MB of cached data parsed at startup
+>   React hydrate              540 ms
+>   → first tap handled after ~2.3 s;  same build on a MacBook: ~280 ms total
+> ```
+>
+> ```ts
+> // ❌ app start
+> const catalog = JSON.parse(localStorage.getItem('catalog')!)   // sync, blocks everything
+>
+> // ✅ read only what the first screen needs, from IndexedDB (async, indexed)
+> const todaysOrders = await db.getAllFromIndex('orders', 'byDate', today)
+> // and move large parsing/sorting to a Web Worker if it's really needed
+> ```
+>
+> Expected: the long parse task disappears from startup and the first tap works in under a second. You only see this on real low-end hardware or with heavy CPU throttling; on a developer laptop the problem is invisible. (Timings illustrative.)
 >
 > **Common wrong answer:** "Compress the bundle more." Gzip/Brotli reduce download size, not parse and execution time.
 >

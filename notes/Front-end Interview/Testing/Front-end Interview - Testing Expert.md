@@ -50,6 +50,25 @@ tags: [interview, front-end-interview, testing]
 >
 > What to cover: every variant × size × state (hover, focus, disabled, loading), **RTL and LTR**, light and dark themes, long Persian text and overflow, keyboard paths for composite widgets (menu, combobox, tabs), and reduced motion. Gate PRs on visual diffs that are reviewed and approved, not auto-accepted. Use semantic versioning and changelogs so consumers know about breaking changes.
 >
+> **Example (real case):** a padding change in `Button` shifted the `Select` next to it by 2px in a toolbar. Only a visual test across all stories caught it.
+>
+> ```ts
+> // tests/visual.spec.ts — one screenshot per Storybook story
+> import { test, expect } from "@playwright/test";
+> import index from "../storybook-static/index.json";
+>
+> const stories = Object.values(index.entries).filter((e: any) => e.type === "story");
+> for (const s of stories as any[]) {
+>   test(s.id, async ({ page }) => {
+>     await page.goto(`/iframe.html?id=${s.id}&viewMode=story`);
+>     await expect(page).toHaveScreenshot(`${s.id}.png`, { animations: "disabled" });
+>   });
+> }
+> // CI output: 1 failed  toolbar--with-filters.png  (412 pixels differ)
+> ```
+>
+> The failing screenshot points to the `Toolbar` story, which nobody touched. That is exactly the kind of regression unit tests can't see.
+>
 > **Common wrong answer:** "Snapshot tests of the rendered HTML." They're noisy, they miss CSS regressions and people rubber-stamp them.
 >
 > **Follow-ups:** "How do you keep visual tests stable?" → Fixed fonts and viewport, disabled animations, and mocked dates and data.
@@ -69,6 +88,27 @@ tags: [interview, front-end-interview, testing]
 > - **Contract testing:** consumer-driven contracts (Pact) or schema checks against the OpenAPI spec, so a backend change that breaks the frontend fails in CI, not in production.
 > - **Risk-based focus:** money, auth, data loss and accessibility of key flows.
 > - **Production signals:** error tracking and RUM catch what tests miss. Tests and monitoring work together.
+>
+> **Example (real case):** free shipping has 100% coverage, and a boundary bug still shipped.
+>
+> ```ts
+> // shipping.ts
+> export const shippingFee = (total: number) => (total > 500_000 ? 0 : 35_000);
+> // spec: free shipping from 500,000 toman *inclusive*
+>
+> // shipping.test.ts: 100% lines and branches
+> expect(shippingFee(600_000)).toBe(0);
+> expect(shippingFee(100_000)).toBe(35_000);
+>
+> // Stryker report (simplified):
+> //   Survived  shipping.ts:2  ">"  ->  ">="
+> //   Mutation score: 50%
+>
+> // the missing test, which also exposes the real bug
+> expect(shippingFee(500_000)).toBe(0);  // fails: returns 35,000
+> ```
+>
+> Coverage said every line ran. The surviving mutant pointed straight at the untested boundary, where the real bug was.
 >
 > **Common wrong answer:** "We have 95% coverage, so we're safe."
 >

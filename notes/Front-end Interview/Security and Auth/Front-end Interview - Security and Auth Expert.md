@@ -51,6 +51,40 @@ tags: [interview, front-end-interview, security-and-auth]
 > - **Libraries:** Auth.js with the Keycloak provider, or a hand-rolled `openid-client` integration.
 > - **Multiple instances:** a shared session store, not process memory.
 >
+> **Example: the BFF login and callback route handlers (openid-client v6)**
+>
+> ```ts
+> // lib/oidc.ts
+> import * as oidc from "openid-client";
+> export const config = await oidc.discovery(
+>   new URL("https://auth.example.ir/realms/shop"), "shop-web", process.env.KC_SECRET!);
+>
+> // app/auth/login/route.ts
+> export async function GET() {
+>   const verifier = oidc.randomPKCECodeVerifier(), state = oidc.randomState();
+>   const url = oidc.buildAuthorizationUrl(config, {
+>     redirect_uri: "https://shop.example.ir/auth/callback", scope: "openid profile",
+>     code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+>     code_challenge_method: "S256", state });
+>   (await cookies()).set("pkce", JSON.stringify({ verifier, state }), { httpOnly: true, secure: true, maxAge: 300 });
+>   return Response.redirect(url);
+> }
+>
+> // app/auth/callback/route.ts
+> export async function GET(req: Request) {
+>   const { verifier, state } = JSON.parse((await cookies()).get("pkce")!.value);
+>   const t = await oidc.authorizationCodeGrant(config, new URL(req.url),
+>     { pkceCodeVerifier: verifier, expectedState: state });
+>   const sid = crypto.randomUUID();
+>   await redis.set(`sess:${sid}`, JSON.stringify({ at: t.access_token, rt: t.refresh_token,
+>     exp: Date.now() + t.expires_in! * 1000 }), "EX", 60 * 60 * 8);
+>   (await cookies()).set("sid", sid, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+>   return Response.redirect("https://shop.example.ir/");
+> }
+> ```
+>
+> The only thing the browser ever stores is `sid`, a random ID. Tokens stay in Redis, so XSS has nothing to steal, and every replica can read the same sessions. Behind a proxy, rebuild `req.url` from the public host before the code exchange.
+>
 > **Common wrong answer:** Storing the Keycloak access token in localStorage and calling APIs directly from the browser "because it's simpler".
 >
 > **Follow-ups:** "Client components need user info?" → Pass a minimal user object from the server layout as props or context. Never pass tokens.
@@ -72,6 +106,33 @@ tags: [interview, front-end-interview, security-and-auth]
 > - **CI secrets:** least-privilege tokens, no publish tokens on PR builds, OIDC-based publishing.
 > - **Runtime:** CSP and SRI (`<script integrity="sha384-…" crossorigin>`) for third-party scripts.
 > - **Fewer dependencies:** every `is-odd` is attack surface. Prefer the platform APIs.
+>
+> **Example: lockfile, install-script and update rules in a real repo**
+>
+> ```yaml
+> # pnpm-workspace.yaml (pnpm 10+)
+> packages: ["apps/*", "packages/*"]
+> onlyBuiltDependencies:      # only these may run postinstall scripts
+>   - esbuild
+>   - sharp
+> minimumReleaseAge: 4320     # minutes: ignore versions newer than 3 days
+>
+> # renovate.json
+> { "extends": ["config:recommended"],
+>   "minimumReleaseAge": "3 days",
+>   "packageRules": [{ "matchUpdateTypes": ["minor", "patch"], "groupName": "non-major deps" }] }
+>
+> # CI: fail when the lockfile and package.json disagree
+> $ pnpm install --frozen-lockfile
+>  ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because
+>  pnpm-lock.yaml is not up to date with packages/ui/package.json
+>
+> # CDN script you can't self-host: pin it with SRI
+> <script src="https://cdn.example.com/chat-widget@3.2.1/widget.js"
+>   integrity="sha384-…" crossorigin="anonymous"></script>
+> ```
+>
+> Most npm worms spread through `postinstall` scripts and are taken down within hours or days. Allowing install scripts only for named packages and waiting a few days before upgrading blocks most of them.
 >
 > **Common wrong answer:** "We run `npm audit`, so we're covered." Audit only knows *reported* vulnerabilities, not a malicious version published yesterday.
 >

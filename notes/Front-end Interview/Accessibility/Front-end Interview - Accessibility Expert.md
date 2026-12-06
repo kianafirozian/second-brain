@@ -57,6 +57,21 @@ tags: [interview, front-end-interview, accessibility]
 >
 > The level matters for audits: Target Size (Minimum), Focus Not Obscured (Minimum), Dragging Movements and Accessible Authentication (Minimum) are AA. Their "Enhanced" versions are AAA. Most companies target AA.
 >
+> **Example (real case):** on mobile, the sticky "Add to cart" bar hides the "Quantity" field when a keyboard user tabs to it (2.4.11 Focus Not Obscured).
+>
+> ```css
+> .buy-bar { position: sticky; bottom: 0; height: 64px; }
+>
+> /* fix: when the browser scrolls a focused field into view,
+>    keep it clear of the sticky bar and the sticky header */
+> html { scroll-padding-block-end: 72px; scroll-padding-block-start: 64px; }
+>
+> /* 2.5.8 Target Size: the rating stars were 16px wide and touching */
+> .rating button { min-width: 24px; min-height: 24px; }
+> ```
+>
+> Result: the focused field is always visible above the bar, and every star is a big enough target.
+>
 > **Common wrong answer:** "WCAG 2.2 is a total rewrite." It's backward-compatible: a site that meets 2.2 AA also meets 2.1 AA (apart from the removed Parsing criterion).
 >
 > **Follow-ups:** "What's WCAG 3?" → a separate, still-in-progress model with a different scoring approach; not what audits use today.
@@ -89,6 +104,23 @@ tags: [interview, front-end-interview, accessibility]
 > - **Fonts:** a Persian-friendly face (e.g., Vazirmatn) with a correct fallback stack; check line height for diacritics.
 > - **Libraries:** MUI needs `direction: "rtl"` in the theme plus the stylis RTL plugin in its Emotion cache. Check that carousels, sliders and charts support RTL.
 > - **Text input:** normalize Arabic vs Persian letters (ي/ی, ك/ک) for search and matching.
+>
+> **Example (real case):** a Persian order page where the phone number and order number render scrambled.
+>
+> ```html
+> <!-- bug: neutral characters (+, #, -) take the RTL direction -->
+> <p>شماره تماس: +98 912 345 6789</p>
+> <!-- may render as: 6789 345 912 98+ :شماره تماس -->
+>
+> <!-- fix: isolate LTR runs -->
+> <p>شماره تماس: <bdi dir="ltr">+98 912 345 6789</bdi></p>
+> <p>سفارش <bdi>#1234</bdi> ثبت شد</p>
+>
+> <!-- English product names: tell the screen reader to switch voice -->
+> <p>محصول: <span lang="en" dir="ltr">Galaxy A55</span></p>
+> ```
+>
+> Result: numbers read in the right order, and a screen reader with a Persian voice switches to English for the product name instead of mispronouncing it.
 >
 > **Common wrong answer:** "Add `direction: rtl` to the body and you're done." Without `lang`, logical properties and isolation, numbers flip, icons point the wrong way, and screen readers mispronounce text.
 >

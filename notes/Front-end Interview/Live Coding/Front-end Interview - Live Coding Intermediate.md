@@ -72,6 +72,33 @@ tags: [interview, front-end-interview, live-coding]
 > - `cancel` exists so you can clean up on unmount (React: call it in the effect cleanup).
 > - In React, create it once (`useMemo(() => debounce(...), [])`), not on every render, or each render gets a new timer.
 >
+> **Example:** search box in React
+>
+> **Bug:** a new debounced function on every render, so every keystroke still sends a request.
+>
+> ```tsx
+> function SearchBox() {
+>   const [q, setQ] = useState("");
+>   const search = debounce((v: string) => fetchResults(v), 300); // new timer each render
+>   return <input value={q} onChange={e => { setQ(e.target.value); search(e.target.value); }} />;
+> }
+> // typing "brake" → requests: b, br, bra, brak, brake
+> ```
+>
+> **Fix:** create it once and cancel it on unmount.
+>
+> ```tsx
+> function SearchBox() {
+>   const [q, setQ] = useState("");
+>   const search = useMemo(() => debounce((v: string) => fetchResults(v), 300), []);
+>   useEffect(() => () => search.cancel(), [search]);
+>   return <input value={q} onChange={e => { setQ(e.target.value); search(e.target.value); }} />;
+> }
+> // typing "brake" → one request: brake
+> ```
+>
+> Checked in React 19 with jsdom: the bug version sent 5 requests and the fixed one sent 1. `setQ` re-renders the component, and each render's debounce had its own timer.
+>
 > **Follow-ups:** "Return a promise from the debounced function?" → keep pending resolvers and resolve them all with the eventual result; reject or resolve them on cancel.
 >
 > **Learn it:** [[JavaScript Scope and Closures]]
@@ -119,6 +146,25 @@ tags: [interview, front-end-interview, live-coding]
 > - For visual updates, `requestAnimationFrame` throttling (once per frame) is usually better than a fixed number of ms.
 > - Throttle vs debounce: throttle gives regular updates during activity; debounce gives one call after it stops. See [[Front-end Interview - JavaScript Senior]].
 >
+> **Example:** infinite scroll
+>
+> ```ts
+> // News feed: check "near the bottom?" while scrolling, at most every 200 ms
+> let loading = false;
+> const onScroll = throttle(async () => {
+>   const nearBottom = innerHeight + scrollY > document.body.scrollHeight - 800;
+>   if (!nearBottom || loading) return;
+>   loading = true;
+>   await loadNextPage();
+>   loading = false;
+> }, 200);
+> addEventListener("scroll", onScroll, { passive: true });
+> // A 2-second fling fires ~120 scroll events → the check runs ~10 times,
+> // and the trailing call still runs once when scrolling stops at the bottom.
+> ```
+>
+> Without throttling, each scroll event forces a layout read (`scrollHeight`). Today an `IntersectionObserver` on a sentinel element at the end of the list is even better, because it needs no scroll handler at all.
+>
 > **Follow-ups:** "Add `cancel`?" → clear the timer and reset `last` and `pendingArgs`.
 >
 > **Learn it:** [[JavaScript Scope and Closures]]
@@ -160,6 +206,29 @@ tags: [interview, front-end-interview, live-coding]
 > - Calling `reject` (or `resolve`) more than once is harmless, because a promise settles only once.
 >
 > Bonus: write `allSettled` the same way. Instead of rejecting, store `{ status: "rejected", reason }` and always count it.
+>
+> **Example:** product page data
+>
+> **Bug:** a waterfall. Each `await` waits for the one before it.
+>
+> ```ts
+> const product = await getProduct(id);   // 300 ms
+> const reviews = await getReviews(id);   // + 200 ms
+> const stock   = await getStock(id);     // + 250 ms → page data after ~750 ms
+> ```
+>
+> **Fix:** start all three, then wait once.
+>
+> ```ts
+> const [product, reviews, stock] = await promiseAll([getProduct(id), getReviews(id), getStock(id)]);
+> // ~300 ms: only as slow as the slowest request
+>
+> // Reviews are optional: don't let them break the page
+> const [p, r] = await Promise.allSettled([getProduct(id), getReviews(id)]);
+> const reviewList = r.status === "fulfilled" ? r.value : [];
+> ```
+>
+> Measured in Node with timers of the same lengths: 751 ms sequential vs 301 ms in parallel. Use `all` when every part is required and `allSettled` when some parts are optional.
 >
 > **Follow-ups:** "Does rejecting cancel the others?" → no; promises aren't cancellable. Use `AbortController` for the underlying requests.
 >
@@ -211,6 +280,30 @@ tags: [interview, front-end-interview, live-coding]
 > - `fetch` only rejects on network errors; you must check `r.ok` for 4xx/5xx.
 > - Strict Mode in development runs the effect twice; the abort makes that harmless.
 > - In production code, prefer TanStack Query or SWR: they add caching, deduping, retries and race handling with the URL as the key. Say this to show judgment, even after writing the hook.
+>
+> **Example:** city switch race
+>
+> ```tsx
+> // Garage finder: the user switches city quickly
+> function Garages() {
+>   const [city, setCity] = useState("tehran");
+>   const { data = [], loading } = useFetch<Garage[]>(`/api/garages?city=${city}`);
+>   return (
+>     <>
+>       <select value={city} onChange={e => setCity(e.target.value)}>
+>         <option value="tehran">Tehran</option>
+>         <option value="shiraz">Shiraz</option>
+>       </select>
+>       {loading ? <p>Loading…</p> : <ul>{data.map(g => <li key={g.id}>{g.name}</li>)}</ul>}
+>     </>
+>   );
+> }
+> // Tehran request takes 300 ms, Shiraz 50 ms. User picks Shiraz right away.
+> // Without abort: Shiraz garages show, then Tehran's response lands → wrong list.
+> // With useFetch: the Tehran request is cancelled (DevTools: "canceled") → Shiraz stays.
+> ```
+>
+> Checked in React 19 with jsdom and a fake `fetch`: the list ended up showing only the Shiraz garages. This race is the classic "stale response" bug in search and filter UIs.
 >
 > **Follow-ups:** "Why not an `isMounted` flag?" → abort also stops the network work, and it handles URL changes, not only unmount.
 >

@@ -81,6 +81,34 @@ tags: [interview, front-end-interview, state-and-data-fetching]
 >
 > Context isn't a state manager: every consumer re-renders when the value changes, so frequently changing data in context causes re-render storms. Zustand and Redux both subscribe through `useSyncExternalStore` with selectors. A senior answer also mentions *consistency* in an existing codebase: introducing a third store library has a cost.
 >
+> **Example:**
+>
+> ```tsx
+> // Orders admin page: each value in the right place
+> // /admin/orders?status=pending&sort=-createdAt&page=3
+> const [params, setParams] = useSearchParams();                   // URL: shareable view
+> const filters = { status: params.get("status") ?? "all", page: Number(params.get("page") ?? 1) };
+>
+> const { data } = useQuery({                                      // server data
+>   queryKey: ["orders", filters],
+>   queryFn: () => api.orders(filters),
+> });
+>
+> const locale = use(LocaleContext);                               // Context: rare, app-wide
+>
+> const selected = useOrderSelection(s => s.ids);                  // Zustand: bulk-select
+> const toggle = useOrderSelection(s => s.toggle);                 // changes on every click
+>
+> const [menuOpen, setMenuOpen] = useState(false);                 // local: one component
+> // Results:
+> //  - Support pastes the URL in Slack → colleague sees page 3 of pending orders.
+> //  - Ticking 20 checkboxes re-renders only the rows and the "20 selected" bar,
+> //    not every Context consumer.
+> //  - Another admin ships an order → the list refetches; no store to update by hand.
+> ```
+>
+> Selection changes on every click, so it goes in a store with selectors, not Context. The filters go in the URL because people share and refresh this page.
+>
 > **Common wrong answer:** A single favourite tool for everything.
 >
 > **Learn it:** [[React Reducers and Context]]

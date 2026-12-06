@@ -56,6 +56,23 @@ tags: [interview, front-end-interview, accessibility]
 >
 > Watch out: `<button>` inside a `<form>` defaults to `type="submit"`, so set `type="button"` for non-submit actions. Styling buttons is easy: reset with `all: unset` carefully, and keep a visible focus style.
 >
+> **Example (real case):** keyboard users can't add products to the cart, and a test catches it.
+>
+> ```tsx
+> // bug: the card's "Add to cart" is a div
+> <div className="add-btn" onClick={() => addToCart(p.id)}>Add to cart</div>
+> // Tab skips it, Enter does nothing, a screen reader reads plain text
+>
+> // the RTL test fails, which is the point:
+> screen.getByRole("button", { name: /add to cart/i });
+> // TestingLibraryElementError: Unable to find an accessible element with the role "button"
+>
+> // fix
+> <button type="button" className="add-btn" onClick={() => addToCart(p.id)}>Add to cart</button>
+> ```
+>
+> Result: it's reachable with Tab, works with Enter and Space, is announced as "Add to cart, button", and the test passes.
+>
 > **Common wrong answer:** "Accessibility is about screen readers only." Keyboard users, voice control and switch devices all depend on correct semantics too.
 >
 > **Follow-ups:** "A link styled as a button, or a button styled as a link?" → pick by behavior (navigate vs act), then style freely.
@@ -94,6 +111,25 @@ tags: [interview, front-end-interview, accessibility]
 > - Write alt text in the page's language (Persian for a Persian page).
 > - CSS background images are invisible to screen readers, so use `<img>` for content images.
 > - For user-uploaded images, provide a field for a description, or fall back to the product name.
+>
+> **Example (real case):** a product gallery where a screen reader hears "Galaxy A55" five times.
+>
+> ```html
+> <!-- bug: every thumbnail repeats the product name -->
+> <button><img src="a55-1.jpg" alt="Galaxy A55"></button>
+> <button><img src="a55-2.jpg" alt="Galaxy A55"></button>
+>
+> <!-- fix: the thumbnails are buttons, so name the action and the view -->
+> <button aria-label="Show image 1 of 5: front view, blue">
+>   <img src="a55-1.jpg" alt=""></button>
+> <button aria-label="Show image 2 of 5: back view, camera close-up">
+>   <img src="a55-2.jpg" alt=""></button>
+>
+> <!-- the large image says what is shown now -->
+> <img src="a55-2-large.jpg" alt="Galaxy A55 in blue, back view with triple camera">
+> ```
+>
+> Result: the user can tell the thumbnails apart and knows which one is active.
 >
 > **Common wrong answer:** `alt="image"` or the file name. That's noise, not a description.
 >

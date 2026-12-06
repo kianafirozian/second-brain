@@ -53,6 +53,27 @@ tags: [interview, front-end-interview, javascript]
 >
 > Top-level `var` in a classic script also creates a property on `window`; `let`/`const` don't. Modern code uses `const` by default, `let` when you reassign, and avoids `var`.
 >
+> **Example:**
+>
+> ```js
+> // One click handler per dashboard tab
+> const tabs = ['Orders', 'Returns', 'Invoices'];
+> const withVar = [], withLet = [];
+> for (var i = 0; i < tabs.length; i++) withVar.push(() => tabs[i]);
+> for (let k = 0; k < tabs.length; k++) withLet.push(() => tabs[k]);
+> withVar[0]();   // → undefined (every handler sees i === 3)
+> withLet[0]();   // → 'Orders'  (each loop turn has its own k)
+>
+> const config = { apiUrl: '/v1' };
+> config.apiUrl = '/v2';   // ✓ const allows changing the object
+> // config = {};          // ✗ TypeError: Assignment to constant variable
+>
+> console.log(discount);   // ✗ ReferenceError: Cannot access 'discount' before initialization
+> let discount = 0.1;
+> ```
+>
+> The `var` loop shares one `i`, so by the time a tab is clicked it is already 3. `let` creates a new binding per iteration.
+>
 > **Common wrong answer:** "`const` makes the value immutable." It only freezes the binding. Use `Object.freeze` (shallow) for the value.
 >
 > **Follow-ups:** "What's the TDZ?" → the time between entering a scope and running the `let`/`const` line, where reading the name throws.
@@ -79,6 +100,26 @@ tags: [interview, front-end-interview, javascript]
 >
 > For objects, both operators compare references, not contents: `{} === {}` is `false`.
 >
+> **Example:**
+>
+> ```js
+> // <input type="number"> always gives you a string
+> const qty = document.querySelector('#qty').value;   // '0'
+> qty == 0;              // → true
+> qty === 0;             // → false
+> Number(qty) === 0;     // → true  ✓ convert explicitly, then compare
+> '' == 0;               // → true  (an empty field looks like 0!)
+>
+> // The one useful ==: null OR undefined from an API
+> const order = { coupon: null, note: undefined, discount: 0 };
+> order.coupon == null;    // → true
+> order.note == null;      // → true
+> order.discount == null;  // → false ✓ 0 is a real value
+> !order.discount;         // → true  ✗ a falsy check treats 0 as "missing"
+> ```
+>
+> Convert form input with `Number()` and compare with `===`. Use `== null` only to catch both null and undefined.
+>
 > **Common wrong answer:** "`===` compares deeply." No, objects compare by reference.
 >
 > **Follow-ups:** "How do you check for NaN?" → `Number.isNaN(x)`, not the global `isNaN`, which coerces first.
@@ -104,6 +145,27 @@ tags: [interview, front-end-interview, javascript]
 > Primitives are immutable: `str.toUpperCase()` returns a new string. That's also why React state updates must create new objects (`{...state, count: 2}`): React compares references, so mutating in place looks like "nothing changed".
 >
 > Quirks worth knowing: `typeof null === "object"` (a historic bug), `typeof function(){} === "function"`, and arrays report `"object"` (use `Array.isArray`).
+>
+> **Example:**
+>
+> ```js
+> function applyCoupon(cart, pct) {          // ✗ mutates the caller's object
+>   cart.total = cart.total * (1 - pct);
+>   return cart;
+> }
+> const cart = { items: ['book'], total: 100 };
+> const next = applyCoupon(cart, 0.1);
+> next === cart;    // → true: the "old" state changed too, so React sees no change
+>
+> function applyCouponPure(cart, pct) {      // ✓ returns a new object
+>   return { ...cart, total: cart.total * (1 - pct) };
+> }
+>
+> function clearCart(c) { c = { items: [], total: 0 }; }  // rebinds the local name only
+> clearCart(cart);  // cart is unchanged
+> ```
+>
+> The function gets a copy of the reference. Mutating through it changes the shared object, while reassigning the parameter does nothing outside.
 >
 > **Common wrong answer:** "Objects are passed by reference." Close, but if it were true pass-by-reference, `reassign` would change the caller's variable. It's "pass by sharing".
 >
@@ -140,6 +202,62 @@ tags: [interview, front-end-interview, javascript]
 > Closures capture variables, not values. That's the root of React's "stale closure" bug: an effect or interval created on render 1 keeps reading `count` from render 1, because each render has its own `count` constant.
 >
 > Closures also keep memory alive: if a long-lived listener closes over a large array, that array can't be garbage-collected.
+>
+> **Example:**
+>
+> *1. Debounced search: the timer lives in the closure*
+>
+> ```js
+> function debounce(fn, ms) {
+>   let timer;                      // kept alive by the closure between calls
+>   return (...args) => {
+>     clearTimeout(timer);
+>     timer = setTimeout(() => fn(...args), ms);
+>   };
+> }
+> const search = debounce((q) => fetch(`/api/products?q=${q}`), 300);
+> input.addEventListener('input', (e) => search(e.target.value));
+> // typing l, la, lap, lapt, laptop quickly
+> // → GET /api/products?q=laptop   (one request, 300 ms after the last key)
+> ```
+>
+> `timer` is private state. Each call to the returned function sees the same `timer`, so it can cancel the previous one.
+>
+> *2. The `var` / `let` loop bug, with printed output*
+>
+> ```js
+> for (var i = 1; i <= 3; i++) {
+>   setTimeout(() => console.log(`var: retry #${i}`), 0);
+> }
+> // → var: retry #4, var: retry #4, var: retry #4
+>
+> for (let i = 1; i <= 3; i++) {
+>   setTimeout(() => console.log(`let: retry #${i}`), 0);
+> }
+> // → let: retry #1, let: retry #2, let: retry #3
+> ```
+>
+> Closures capture variables, not values. `var` gives all three callbacks one shared `i`; `let` gives each loop turn its own.
+>
+> *3. React stale closure in `setInterval`, and the fix*
+>
+> ```jsx
+> const [seconds, setSeconds] = useState(0);   // inside <SessionTimer>
+>
+> // ✗ Bug: the screen shows 1 and never changes
+> useEffect(() => {
+>   const id = setInterval(() => setSeconds(seconds + 1), 1000); // seconds is 0 forever
+>   return () => clearInterval(id);
+> }, []);
+>
+> // ✓ Fix: functional update, React passes in the current value
+> useEffect(() => {
+>   const id = setInterval(() => setSeconds((s) => s + 1), 1000); // 1, 2, 3, …
+>   return () => clearInterval(id);
+> }, []);
+> ```
+>
+> Each render has its own `seconds` constant. The interval closes over render 1's value, so use the updater form (or a ref) instead of reading it.
 >
 > **Common wrong answer:** "A closure is a function inside a function." Nesting is how you usually create one; the closure is the retained scope.
 >

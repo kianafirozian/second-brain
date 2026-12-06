@@ -46,6 +46,32 @@ tags: [interview, front-end-interview, git-and-ci-cd]
 >
 > Gotchas: Vite's `build.target` and the legacy plugin matter for old Android webviews (Tapsell). Environment variables are exposed through `import.meta.env.VITE_*`. Library mode (`build.lib`) suits SDKs. In a Webpack-to-Vite migration, `require` calls, `process.env` and custom loaders need replacements.
 >
+> **Example: the errors you hit migrating from CRA/Webpack to Vite**
+>
+> ```tsx
+> // ✗ 1. Browser console after switching to Vite:
+> //    Uncaught ReferenceError: process is not defined
+> const api = process.env.REACT_APP_API_URL;
+> // ✓ Vite exposes VITE_* variables on import.meta.env
+> const api2 = import.meta.env.VITE_API_URL;
+>
+> // ✗ 2. Uncaught ReferenceError: require is not defined
+> const logo = require("./logo.png");
+> // ✓ ES imports only
+> import logoUrl from "./logo.png";
+>
+> // ✗ 3. CRA's SVG-as-component import has no Vite equivalent built in
+> import { ReactComponent as Logo } from "./logo.svg";
+> // ✓ add vite-plugin-svgr, then
+> import Logo from "./logo.svg?react";
+>
+> // Result on a ~1,500-module app (typical numbers):
+> //   webpack dev server: cold start ~40 s, HMR ~2 s
+> //   vite:               cold start ~1.5 s, HMR ~100 ms
+> ```
+>
+> These three are the most common migration errors because Webpack used to quietly provide `process`, `require` and the SVGR loader. Vite works only with ES modules.
+>
 > **Common wrong answer:** "Vite is faster because it uses esbuild for everything." The dev-server speed comes mainly from serving native ESM without bundling.
 >
 > **Follow-ups:** "Why still bundle in production?" → Thousands of module requests with deep import chains are slow, even over HTTP/2.
@@ -73,6 +99,42 @@ tags: [interview, front-end-interview, git-and-ci-cd]
 > ```
 >
 > Add-ons: Lighthouse CI budgets, a11y checks, dependency audit, commit-message lint, and caching per affected project in monorepos.
+>
+> **Example: a GitHub Actions pipeline with parallel jobs**
+>
+> ```yaml
+> # .github/workflows/ci.yml
+> name: ci
+> on: { pull_request: {}, push: { branches: [main] } }
+> concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }  # new push cancels old run
+> jobs:
+>   check:                                  # lint + types: ~1 min
+>     runs-on: ubuntu-latest
+>     steps:
+>       - uses: actions/checkout@v4
+>       - uses: actions/setup-node@v4
+>         with: { node-version: 22, cache: npm }
+>       - run: npm ci
+>       - run: npm run lint && npx tsc --noEmit
+>   test:                                   # runs in parallel with check
+>     runs-on: ubuntu-latest
+>     steps: [ { uses: actions/checkout@v4 }, { uses: actions/setup-node@v4, with: { node-version: 22, cache: npm } },
+>              { run: npm ci }, { run: npx vitest run --coverage } ]
+>   e2e:
+>     needs: [check, test]                  # only if the cheap checks passed
+>     runs-on: ubuntu-latest
+>     steps:
+>       - uses: actions/checkout@v4
+>       - uses: actions/setup-node@v4
+>         with: { node-version: 22, cache: npm }
+>       - run: npm ci && npx playwright install --with-deps chromium
+>       - run: npm run build && npx playwright test
+>       - if: failure()
+>         uses: actions/upload-artifact@v4
+>         with: { name: playwright-report, path: playwright-report/ }
+> ```
+>
+> On the PR you see three checks: `check` and `test` run side by side, and `e2e` waits for both. When E2E fails, the Playwright HTML report (with traces) is attached to the run.
 >
 > **Common wrong answer:** Running only `npm test` and calling it CI.
 >
@@ -102,6 +164,28 @@ tags: [interview, front-end-interview, git-and-ci-cd]
 > ```
 >
 > Rules: on pushed or shared history use `revert`, not `reset`. Before something risky, make a backup branch (`git branch backup-before-rebase`). Commits stay recoverable through the reflog until they're garbage-collected (by default reflog entries expire after weeks to months).
+>
+> **Example: "the cart total is wrong since last week": finding the commit with bisect**
+>
+> ```bash
+> $ git bisect start HEAD v2.3.0          # bad = now, good = last release
+> Bisecting: 37 revisions left to test after this (roughly 5 steps)
+> $ git bisect run pnpm vitest run src/cart/total.test.ts
+> running  'pnpm' 'vitest' 'run' 'src/cart/total.test.ts'
+> ...                                     # git checks out ~5 commits by itself
+> 4e1d2a7c0f... is the first bad commit
+> commit 4e1d2a7c0f...
+>     refactor(cart): move totals into a selector
+> bisect found first bad commit
+> $ git bisect reset                      # back to where you started
+>
+> # The fix lands on main; production runs release/2.4, so carry it over:
+> $ git switch release/2.4
+> $ git cherry-pick 8c91e02
+> [release/2.4 b77d0e3] fix(cart): include shipping in selector total
+> ```
+>
+> Write a test that reproduces the bug first. Then `bisect run` searches 37 commits in about 5 steps (log₂ 37), and you get the exact commit that caused it.
 >
 > **Common wrong answer:** "Delete the folder and clone again."
 >

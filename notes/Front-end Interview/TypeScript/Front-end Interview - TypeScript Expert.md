@@ -86,6 +86,29 @@ tags: [interview, front-end-interview, typescript]
 >
 > Arrays are also treated covariantly (`Dog[]` is assignable to `Animal[]`) even though they're mutable, another deliberate trade-off. TS 4.7+ lets you annotate type parameters with `in` / `out` to declare variance explicitly.
 >
+> **Example:**
+>
+> ```ts
+> type Product = { id: string; price: number };
+> type SaleProduct = Product & { discount: number };
+> const showDiscount = (p: SaleProduct) => `-${p.discount.toFixed(0)}%`;
+>
+> type ListProps   = { onSelect: (p: Product) => void };   // property syntax
+> type ListPropsM  = { onSelect(p: Product): void };       // method syntax
+>
+> const a: ListProps  = { onSelect: showDiscount };
+> // ✗ error under strictFunctionTypes: a plain Product has no discount
+>
+> const b: ListPropsM = { onSelect: showDiscount };        // ✓ compiles (bivariant)…
+> b.onSelect({ id: 'p1', price: 10 });
+> // …and crashes: Cannot read properties of undefined (reading 'toFixed')
+>
+> const c: { onSelect: (p: SaleProduct) => void } = { onSelect: (p: Product) => log(p.id) };
+> // ✓ fine: a handler for any Product can handle a SaleProduct
+> ```
+>
+> Declare callback props with property syntax (`onSelect: (p) => void`) so TypeScript checks parameters safely.
+>
 > **Common wrong answer:** "TypeScript is fully sound." It intentionally isn't, for ergonomics.
 >
 > **Follow-ups:** "How do you avoid the method hole in your own APIs?" → Declare callbacks as properties (`onSelect: (item: T) => void`).
@@ -119,6 +142,19 @@ tags: [interview, front-end-interview, typescript]
 > - Keep barrel files small; a giant `index.ts` makes the editor load the world.
 > - Check the trace for "hot" types, typically from a library (form, router, ORM) that generates huge inferred types.
 > - Microsoft is rewriting the compiler in Go (the "TypeScript 7" native preview), which promises large speed-ups; check its status and version before you mention it.
+>
+> **Example:**
+>
+> ```bash
+> tsc -b                                   # incremental build of the whole graph
+> tsc -p apps/web --noEmit --extendedDiagnostics
+> #   Check time: 18.4s   Types: 1.9M   Memory: 2.1GB   ← look here first
+> tsc -p apps/web --noEmit --generateTrace ./trace
+> npx @typescript/analyze-trace ./trace    # lists the slowest files and types
+> nx affected -t typecheck                 # only packages touched by this PR
+> ```
+>
+> Measure before guessing. The trace usually points to one huge inferred type from a form, router or ORM library.
 >
 > **Common wrong answer:** "Just add more RAM to CI." It hides the problem and doesn't help the editor.
 >

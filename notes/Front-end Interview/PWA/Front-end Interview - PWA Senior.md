@@ -65,6 +65,31 @@ tags: [interview, front-end-interview, pwa]
 >
 > Extras: call `reg.update()` periodically for long-lived sessions (courier apps stay open all day); for critical fixes, the server can return a minimum supported version and force the update; keep a kill switch (a no-op `sw.js` that unregisters itself) in case a bad worker ships.
 >
+> **Example:**
+>
+> Real version-skew bug: a user on yesterday's app shell taps Checkout after today's deploy.
+>
+> ```text
+> TypeError: Failed to fetch dynamically imported module: https://shop.ir/assets/Checkout-91ab.js
+> → old shell asks for yesterday's chunk; the new deploy deleted it → 404 → blank checkout
+> ```
+>
+> ```ts
+> // ✅ 1. keep the previous release's /assets for a few days (deploy step)
+> // ✅ 2. recover once instead of showing a blank page (Vite fires this event)
+> window.addEventListener('vite:preloadError', (event) => {
+>   event.preventDefault()
+>   if (!sessionStorage.getItem('reloaded-for-update')) {
+>     sessionStorage.setItem('reloaded-for-update', '1')
+>     location.reload()                        // loads the new shell + new chunks
+>   }
+> })
+> // ✅ 3. API stays backward compatible: v2 still accepts the old `address` string
+> //       while the new app sends `address: { street, plate, unit }`
+> ```
+>
+> Expected: users never see a blank screen. At worst they get one automatic reload, and the `sessionStorage` flag stops a reload loop if the chunk is really missing.
+>
 > **Common wrong answer:** "Just bump the cache name." Old tabs still run old code.
 >
 > **Learn it:** _No vault lesson yet._
@@ -106,6 +131,33 @@ tags: [interview, front-end-interview, pwa]
 >
 > Decide conflict rules (server wins, last write wins, or version checks), keep operations ordered per entity, show sync status in the UI, and cap retries with backoff.
 >
+> **Example:**
+>
+> The server half that makes retries safe. A courier in an elevator taps "Delivered": the request reaches the server, but the response is lost.
+>
+> ```ts
+> // POST /api/orders/:id/deliver   (Express-style)
+> app.post('/api/orders/:id/deliver', async (req, res) => {
+>   const key = req.get('Idempotency-Key')
+>   if (!key) return res.status(400).json({ error: 'Idempotency-Key required' })
+>
+>   const saved = await redis.get(`idem:${key}`)
+>   if (saved && saved !== 'pending') return res.status(200).json(JSON.parse(saved)) // replay
+>   const locked = await redis.set(`idem:${key}`, 'pending', 'EX', 60, 'NX')       // first one wins
+>   if (!locked) return res.set('Retry-After', '5').status(503).json({ error: 'in progress' }) // not 409: the client drops ops on 409
+>
+>   const result = await orders.markDelivered(req.params.id, req.body.at)
+>   await redis.set(`idem:${key}`, JSON.stringify(result), 'EX', 86400)
+>   res.json(result)
+> })
+> ```
+>
+> ```text
+> 10:42:00  POST deliver (key 7f3c…) → server writes DELIVERED → response lost in the elevator
+> 10:43:10  outbox retries same key  → 200, same body, no second write
+> DB: one "delivered" event; customer gets one SMS, not two
+> ```
+>
 > **Learn it:** [[Web Platform IndexedDB]] · [[System Design Idempotency and Rate Limiting]]
 
 ### Q8 · hard · What are the iOS PWA limitations? #level/senior
@@ -123,6 +175,31 @@ tags: [interview, front-end-interview, pwa]
 > - **Test** on real iPhones; the iOS simulator and desktop Safari behave differently.
 >
 > Also note: rules for EU users changed in 2024 under the DMA (Apple briefly planned to remove home-screen web apps, then reversed it); check current status if the product serves those markets.
+>
+> **Example:**
+>
+> Real bug: the courier app asked for notification permission on page load. On iPhone nothing happened.
+>
+> ```ts
+> // ❌ on load: iOS ignores it (no user gesture) and Safari tabs can't get Web Push at all
+> Notification.requestPermission()
+>
+> // ✅ inside a tap, and only when installed to the home screen
+> enableAlertsBtn.addEventListener('click', async () => {
+>   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
+>   if (!standalone) return showAddToHomeScreenSheet()     // "Share → Add to Home Screen"
+>   if (await Notification.requestPermission() !== 'granted') return
+>   const reg = await navigator.serviceWorker.ready
+>   const sub = await reg.pushManager.subscribe({
+>     userVisibleOnly: true,
+>     applicationServerKey: VAPID_PUBLIC_KEY,             // your VAPID key as a Uint8Array
+>   })
+>   await fetch('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub),
+>     headers: { 'Content-Type': 'application/json' } })
+> })
+> ```
+>
+> Expected: in a Safari tab the courier sees install instructions. In the installed app the system permission dialog appears, and the subscription is saved on the server. Critical alerts (a new order assigned) still need an SMS fallback.
 >
 > **Common wrong answer:** "PWAs don't work on iOS at all."
 >

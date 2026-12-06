@@ -52,6 +52,27 @@ tags: [interview, front-end-interview, html-and-css]
 >
 > Debug: the Performance panel's Layout Shift track, the `web-vitals` attribution build (it reports which element shifted), and `PerformanceObserver` for `layout-shift` entries.
 >
+> **Example (real case):** a "Free shipping today" banner loads after the product page and pushes the "Add to cart" button down just as the user taps, so they tap "Remove" instead.
+>
+> ```tsx
+> // bug: content inserted above existing content after a fetch
+> {promo && <PromoBanner text={promo.text} />}   // 48px tall, appears after 800 ms
+> <ProductTitle /> <AddToCart />
+>
+> // fix: reserve the space from the start
+> <div style={{ minHeight: 48 }}>{promo ? <PromoBanner text={promo.text} /> : null}</div>
+> ```
+>
+> ```js
+> // find which element shifted, in the browser console
+> new PerformanceObserver(list => {
+>   for (const e of list.getEntries())
+>     if (!e.hadRecentInput) console.log(e.value.toFixed(3), e.sources?.map(s => s.node));
+> }).observe({ type: "layout-shift", buffered: true });
+> ```
+>
+> Result: the console points at the banner's container, and after the fix the page's CLS drops from about 0.2 to near 0.
+>
 > **Common wrong answer:** "Add a loading spinner." A spinner that gets replaced by taller content still shifts the layout.
 >
 > **Follow-ups:** "Why does CLS look fine in Lighthouse but bad in the field?" → Lighthouse only measures page load. Field CLS includes shifts during scrolling and interaction over the whole session.
@@ -77,6 +98,23 @@ tags: [interview, front-end-interview, html-and-css]
 > ```
 >
 > Also mention: CSS Modules for local class names with a hash, `:where()` for zero-specificity defaults, `@scope` (newer, check browser support) for donut scoping, lint rules (no IDs, max nesting depth, no `!important` outside utilities), finding dead CSS with coverage tools, and a design system that owns tokens and primitives.
+>
+> **Example (real case):** a third-party date picker's CSS restyles every button in the app.
+>
+> ```css
+> /* vendor/datepicker.css contains:  button { border-radius: 0; background: #eee; } */
+>
+> /* fix: put vendor CSS in the lowest layer */
+> @layer reset, vendor, base, components, utilities;
+> @import url("vendor/datepicker.css") layer(vendor);
+> @layer components { .btn { border-radius: 10px; background: var(--accent); } }
+> /* result: .btn wins over the vendor rule, whatever the selectors */
+>
+> /* gotcha during migration: unlayered CSS beats ALL layers */
+> .legacy-header button { background: red; }  /* not in a layer: wins over components */
+> ```
+>
+> Move legacy files into a `legacy` layer one at a time, otherwise any old unlayered rule silently overrides the new system.
 >
 > **Common wrong answer:** "Use BEM and it's solved." BEM is naming. It doesn't fix third-party CSS, dead code or token drift.
 >

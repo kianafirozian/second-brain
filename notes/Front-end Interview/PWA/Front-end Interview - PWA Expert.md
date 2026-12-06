@@ -50,6 +50,34 @@ tags: [interview, front-end-interview, pwa]
 >
 > Mention security too: the device can be lost, so keep tokens short-lived, encrypt sensitive data at rest where possible, and clear local data on logout.
 >
+> **Example:**
+>
+> A real conflict, end to end: the courier marks an order delivered while offline, but support cancelled it two minutes earlier.
+>
+> ```http
+> POST /api/orders/ord_881/status
+> Idempotency-Key: 7f3c9a1e-…
+> Content-Type: application/json
+>
+> { "status": "DELIVERED", "baseVersion": 4, "at": "2026-12-06T10:42:00Z" }
+>
+> HTTP/1.1 409 Conflict
+> { "code": "VERSION_CONFLICT",
+>   "current": { "status": "CANCELLED", "version": 5, "by": "support", "at": "2026-12-06T10:40:12Z" } }
+> ```
+>
+> ```ts
+> // outbox handler on 409: server wins, the courier is told what to do
+> if (res.status === 409) {
+>   const { current } = await res.json()
+>   await db.put('orders', { ...local, ...current })        // adopt server state
+>   await db.delete('outbox', op.id)                        // don't retry forever
+>   notify(`Order #881 was cancelled by support at 10:40. Return the parcel to the hub.`)
+> }
+> ```
+>
+> Expected: the order card turns red with that message, the outbox moves on to the next item, and nothing is silently overwritten on either side.
+>
 > **Common wrong answer:** "Cache the API responses in the service worker and we're offline-ready." Reads work, but writes are lost.
 >
 > **Learn it:** [[Web Platform IndexedDB]] · [[System Design Idempotency and Rate Limiting]] · [[System Design Consistency and CAP]]
@@ -81,6 +109,34 @@ tags: [interview, front-end-interview, pwa]
 > ```
 >
 > Rules of thumb: quotas differ by browser and by free disk space, so never hard-code a number; opaque (no-CORS) responses can count much more than their real size in some browsers, so avoid caching them; prioritize what to keep (outbox > assigned orders > catalog > images); and treat everything local as a cache that can disappear, with the server as the source of truth.
+>
+> **Example:**
+>
+> Real case: proof-of-delivery photos fill up storage on couriers' phones.
+>
+> ```ts
+> // 1. shrink before storing: a 4 MB camera JPEG becomes ~250 KB
+> async function compress(file: File): Promise<Blob> {
+>   const bmp = await createImageBitmap(file, { resizeWidth: 1280, resizeQuality: 'medium' })
+>   const canvas = new OffscreenCanvas(bmp.width, bmp.height)
+>   canvas.getContext('2d')!.drawImage(bmp, 0, 0)
+>   return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.7 })  // Safari can't encode WebP
+> }
+>
+> // 2. on quota errors, evict in priority order. Never touch the outbox.
+> async function savePhoto(orderId: string, blob: Blob) {
+>   const put = () => db.put('photos', { orderId, blob, synced: 0 })  // 0/1: booleans can't be index keys
+>   try { await put() } catch (e) {
+>     if ((e as DOMException).name !== 'QuotaExceededError') throw e
+>     await caches.delete('img')                                          // re-downloadable
+>     for (const p of await db.getAllFromIndex('photos', 'bySynced', 1)) // already uploaded
+>       await db.delete('photos', p.orderId)
+>     await put()                                                         // retry once
+>   }
+> }
+> ```
+>
+> Expected: `navigator.storage.estimate()` might go from "610 MB of 640 MB" down to around 90 MB, and the unsent outbox and unsynced photos survive. Note that IndexedDB can't index boolean values, so store `synced` as 0/1.
 >
 > **Common wrong answer:** "`localStorage` has 5 MB, so we're fine." Service worker caches and IndexedDB have separate, much larger but evictable quotas, and `localStorage` isn't available in workers.
 >

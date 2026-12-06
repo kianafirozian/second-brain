@@ -53,6 +53,26 @@ tags: [interview, front-end-interview, accessibility]
 >
 > Dangers: `role="button"` on a div without keyboard handling is a lie to screen readers. `aria-hidden` on something that holds focus confuses users. Live regions must exist in the DOM *before* the text changes, or nothing is announced.
 >
+> **Example (real case):** a cart with three items and three buttons all called "Remove", plus a phone field whose error is never read.
+>
+> ```html
+> <!-- bug: the screen reader's button list shows "Remove, Remove, Remove" -->
+> <li><span>Galaxy A55</span> <button>Remove</button></li>
+>
+> <!-- fix: join the visible texts into a unique name -->
+> <li><span id="p42">Galaxy A55</span>
+>   <button id="rm42" aria-labelledby="rm42 p42">Remove</button></li>
+> <!-- announced: "Remove Galaxy A55, button" -->
+>
+> <!-- error text: connect it with aria-describedby -->
+> <label for="phone">Mobile number</label>
+> <input id="phone" inputmode="numeric" aria-invalid="true" aria-describedby="phone-err">
+> <p id="phone-err">Enter 11 digits starting with 09</p>
+> <!-- announced: "Mobile number, invalid entry, edit text, Enter 11 digits starting with 09" -->
+> ```
+>
+> Both fixes reuse visible text, so they stay correct when the UI is translated.
+>
 > **Common wrong answer:** "Add ARIA everywhere to be accessible." Bad ARIA is worse than none; surveys of large sites have repeatedly found more errors on pages with more ARIA.
 >
 > **Follow-ups:** "`aria-describedby`?" → extra description read after the name, such as a hint or error text.
@@ -96,6 +116,26 @@ tags: [interview, front-end-interview, accessibility]
 >
 > UX details: don't autofocus a destructive button. Closing on a backdrop click is fine for simple dialogs and risky for forms with unsaved input. On mobile, make sure the virtual keyboard doesn't hide the focused field.
 >
+> **Example (real case):** after closing the "Delete address?" modal, a keyboard user is thrown back to the top of the page.
+>
+> ```tsx
+> // bug: a div modal; on close, the focused button is removed, so focus falls to <body>
+> {open && <div className="modal"><button onClick={() => setOpen(false)}>Cancel</button></div>}
+>
+> // fix when you can't use <dialog>: remember the opener and restore it
+> const opener = useRef<HTMLElement | null>(null);
+> function openModal() { opener.current = document.activeElement as HTMLElement; setOpen(true); }
+> function closeModal() { setOpen(false); opener.current?.focus(); }
+>
+> <main inert={open}>…</main>   {/* background can't be tabbed into or clicked */}
+> {open && <div role="dialog" aria-modal="true" aria-labelledby="del-t">
+>   <h2 id="del-t">Delete address?</h2>
+>   <button autoFocus onClick={closeModal}>Cancel</button>
+> </div>}
+> ```
+>
+> Result: Tab stays in the modal and focus returns to the "Delete" button that opened it. React 19 accepts `inert` as a boolean; React 18 needs `inert=""`.
+>
 > **Common wrong answer:** "Set `z-index` high and it's a modal." Visually yes, but keyboard and screen-reader users can still reach the page behind it.
 >
 > **Follow-ups:** "Toasts?" → don't move focus; announce them through a polite live region, and keep them on screen long enough to read (or let users pause them).
@@ -124,6 +164,22 @@ tags: [interview, front-end-interview, accessibility]
 > ```
 >
 > In a design system, check contrast when the tokens are defined, so every component inherits passing pairs.
+>
+> **Example (real case):** the brand green fails as a button color with white text.
+>
+> ```css
+> /* bug: white on brand green */
+> .btn-pay { background: #00b14f; color: #fff; }  /* 2.84:1  fails 4.5:1 */
+> .error   { color: #ff4d4f; }                     /* 3.27:1 on white, fails */
+>
+> /* fix: a darker shade of the same hue for text and buttons */
+> .btn-pay { background: #007a37; color: #fff; }  /* 5.47:1  passes */
+> .error   { color: #d32f2f; }                     /* 4.98:1  passes */
+>
+> /* keep the bright brand green for large illustrations and borders (3:1 rule) */
+> ```
+>
+> Engineers can propose a darker "accessible" shade in the token set, so the brand stays recognizable and the text stays readable.
 >
 > **Common wrong answer:** "Brand colors can't change, so contrast is the designer's problem." Engineers can propose accessible shades and block failing pairs in token tests.
 >

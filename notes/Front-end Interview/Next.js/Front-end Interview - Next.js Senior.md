@@ -49,6 +49,30 @@ tags: [interview, front-end-interview, nextjs]
 >
 > A good answer combines both: tags for precise updates, plus a long time-based fallback in case a webhook is missed. Recent versions also added `updateTag` / read-your-own-writes helpers and a profile argument to `revalidateTag`; check the version. With several self-hosted instances, the cache must be shared (custom cache handler) or each instance revalidates separately.
 >
+> **Example:**
+>
+> Real bug during a sale: the admin cuts the A55 price, the product page updates, the category listing doesn't.
+>
+> ```ts
+> // product page: tagged, so revalidateTag works
+> fetch(`${API}/products/a55`, { next: { revalidate: 3600, tags: ['product:a55'] } })
+>
+> // ❌ category listing: no tag, only the 1-hour timer
+> fetch(`${API}/categories/phones/products`, { next: { revalidate: 3600 } })
+>
+> // admin action at 10:00 → revalidateTag('product:a55')
+> // 10:00:05  /products/a55       → 17,900,000 ✅ new price
+> // 10:00:05  /categories/phones  → 18,900,000 ❌ old price until ~11:00
+>
+> // ✅ tag the listing with what it contains
+> fetch(`${API}/categories/phones/products`, {
+>   next: { revalidate: 3600, tags: ['products', 'category:phones'] },
+> })
+> // admin action → revalidateTag('product:a55'); revalidateTag('category:phones')
+> ```
+>
+> Expected after the fix: both pages show the new price on the next request after the admin saves. The 1-hour `revalidate` stays as a safety net in case a webhook is missed.
+>
 > **Common wrong answer:** Setting `revalidate: 1` everywhere. That's SSR with extra steps.
 >
 > **Follow-ups:** "Price changes every minute but the description rarely does?" → Cache the page, stream or client-fetch the price separately.
@@ -85,6 +109,32 @@ tags: [interview, front-end-interview, nextjs]
 >
 > Design boundaries around *what the user needs first*: keep the LCP element outside Suspense, make skeletons the same size as the real content (no CLS), and don't put a boundary around every tiny piece (too many spinners). Partial Prerendering (PPR) takes this further: a static shell served from the CDN with dynamic holes streamed in; in Next 16 this comes through Cache Components.
 >
+> **Example:**
+>
+> Order-tracking page where the courier-location API takes about 2 seconds.
+>
+> ```tsx
+> // ❌ everything awaited at the top: nothing is sent until the slowest call finishes
+> const [order, courier] = await Promise.all([getOrder(id), getCourierLocation(id)])
+> // TTFB ≈ 2.1 s, blank screen until then
+>
+> // ✅ app/orders/[id]/page.tsx
+> export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+>   const { id } = await params
+>   const order = await getOrder(id)                     // ~80 ms
+>   return (
+>     <>
+>       <OrderHeader order={order} />                     {/* LCP: outside Suspense */}
+>       <Suspense fallback={<MapSkeleton height={320} />}>
+>         <CourierMap orderId={id} />                     {/* awaits the 2 s API inside */}
+>       </Suspense>
+>     </>
+>   )
+> }
+> ```
+>
+> Expected timeline: the header and items appear at about 100 ms; the map replaces its same-sized skeleton at about 2.1 s, so there's no layout shift. Behind Nginx you need `proxy_buffering off` (or `X-Accel-Buffering: no`), or the proxy holds the stream until it ends.
+>
 > **Common wrong answer:** "Streaming means the page loads in chunks over WebSockets." It's one HTTP response sent progressively.
 >
 > **Learn it:** [[React Suspense and Error Boundaries]]
@@ -118,6 +168,32 @@ tags: [interview, front-end-interview, nextjs]
 >
 > Return DTOs, not raw DB rows, so secrets never reach client components. Mention CSRF: Server Actions only accept POST and Next checks the Origin header, but custom route handlers need their own protection.
 >
+> **Example:**
+>
+> A real IDOR bug: the Cancel button is only shown to the order's owner, but the Server Action trusts its input.
+>
+> ```ts
+> // ❌ app/orders/actions.ts
+> 'use server'
+> export async function cancelOrder(orderId: string) {
+>   await db.order.update({ where: { id: orderId }, data: { status: 'CANCELLED' } })
+> }
+> // Attacker: copy the action POST from DevTools, replay it with orderId = 'ord_1002'
+> // → someone else's order is cancelled. Hiding the button protected nothing.
+>
+> // ✅ authenticate AND authorize inside the action
+> export async function cancelOrder(orderId: string) {
+>   const user = await getUser()                          // DAL: verifies the session cookie
+>   const { count } = await db.order.updateMany({
+>     where: { id: orderId, userId: user.id, status: 'PENDING' },   // ownership in the query
+>     data: { status: 'CANCELLED' },
+>   })
+>   if (count === 0) throw new Error('Order not found')   // same answer for "not yours"
+> }
+> ```
+>
+> Expected: replaying the request with another user's order ID changes nothing and returns the same "not found" error, so the attacker can't even learn whether that order exists.
+>
 > **Common wrong answer:** "Middleware protects the routes, so we're done."
 >
 > **Learn it:** [[Auth Concepts Sessions and Cookies]] · [[Auth Concepts Token Storage and XSS]]
@@ -143,6 +219,30 @@ tags: [interview, front-end-interview, nextjs]
 > ```
 >
 > Checklist: run the analyzer and look for duplicates (two versions of one lib), moment/lodash-style full imports, icon libraries imported whole, polyfills you don't need, and big JSON or translations shipped to the client. Set `optimizePackageImports` for libraries with big barrels. Measure with field INP, not just bundle size.
+>
+> **Example:**
+>
+> Real case from a Persian shop: the order history page ships a date library only to show Jalali dates.
+>
+> ```tsx
+> // ❌ 'use client' OrderCard
+> import moment from 'moment-jalaali'                 // pulls in all of moment: tens of KB gzipped
+> moment(order.createdAt).format('jYYYY/jMM/jDD')     // "1405/09/15"
+>
+> // ✅ built into the browser and Node: 0 KB shipped
+> new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' })
+>   .format(new Date(order.createdAt))                // "۱۵ آذر ۱۴۰۵"
+>
+> // ✅ even better: format on the server and keep OrderCard a Server Component
+> ```
+>
+> ```text
+> next build, /account/orders   First Load JS
+> before: 214 kB   (moment-jalaali + a client-only OrderCard)
+> after:  131 kB
+> ```
+>
+> Check the result with `@next/bundle-analyzer`. The numbers above are illustrative; the point is to find the biggest block in the analyzer and ask whether the browser needs it at all.
 >
 > **Common wrong answer:** "Turn on minification." It's already on; the problem is *what* you ship.
 >

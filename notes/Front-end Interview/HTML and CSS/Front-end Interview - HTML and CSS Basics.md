@@ -42,6 +42,21 @@ tags: [interview, front-end-interview, html-and-css]
 >
 > Margins sit outside the box and don't count towards `width` under either model. Vertical margins of adjacent block elements **collapse**: the larger of the two wins instead of adding up. Margins don't collapse inside flex or grid containers, which is one reason to space siblings with `gap` instead of margins.
 >
+> **Example (real case):** a two-column checkout form wraps onto two rows.
+>
+> ```css
+> /* bug: each column is 50% + 32px padding + 2px border = over 100% */
+> .checkout { display: flex; flex-wrap: wrap; }
+> .checkout .col { width: 50%; padding: 16px; border: 1px solid #ddd; }
+> /* result: "Payment" drops below "Shipping address" on every screen size */
+>
+> /* fix */
+> *, *::before, *::after { box-sizing: border-box; }
+> /* result: both columns sit side by side; padding now eats into the 50% */
+> ```
+>
+> Notice that nothing looks wrong in the CSS: the overflow only comes from how `width` is counted.
+>
 > **Common wrong answer:** "Padding is outside the border." Padding is between the content and the border, and margin is outside the border.
 >
 > **Follow-ups:** "When do margins collapse?" → Adjacent vertical margins in normal block flow, including a parent and its first or last child when nothing (padding, border, BFC) separates them.
@@ -67,6 +82,24 @@ tags: [interview, front-end-interview, html-and-css]
 >
 > Both support `gap`. `subgrid` lets nested items line up with the parent grid's tracks, for example card headers aligned across a row.
 >
+> **Example (real case):** a product list where the last row stretches and the "Add to cart" buttons don't line up.
+>
+> ```css
+> /* bug: flex-wrap grows the last row's 2 cards to half the page each */
+> .products { display: flex; flex-wrap: wrap; gap: 16px; }
+> .products .card { flex: 1 1 220px; }
+>
+> /* fix: grid keeps every card the same width, even in the last row */
+> .products { display: grid; gap: 16px;
+>   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+>
+> /* and subgrid lines up title / price / button across a row,
+>    even when one title wraps onto 3 lines */
+> .products .card { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+> ```
+>
+> Result: every card is the same width and all "Add to cart" buttons sit on one line. Inside the card, the button row itself can still be `display: flex`.
+>
 > **Common wrong answer:** "Grid replaced Flexbox." They solve different problems and are usually used together.
 >
 > **Follow-ups:** "Why does a flex child with long text overflow?" → Flex items default to `min-width: auto`; set `min-width: 0` so they can shrink.
@@ -90,6 +123,22 @@ tags: [interview, front-end-interview, html-and-css]
 > .badge { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; }
 > ```
 >
+> **Example (real case):** a mobile "Add to cart" bar that should stick to the bottom of the product page never sticks.
+>
+> ```css
+> .product-page { overflow-x: hidden; }       /* added months ago to hide a carousel overflow */
+> .buy-bar { position: sticky; bottom: 0; }   /* bug: scrolls away with the page */
+>
+> /* why: overflow: hidden makes .product-page a scroll container,
+>    so the bar sticks inside it, and .product-page itself never scrolls */
+>
+> /* fix: clip the overflow without creating a scroll container */
+> .product-page { overflow-x: clip; }
+> /* result: the bar sticks to the bottom of the viewport again */
+> ```
+>
+> When `sticky` "does nothing", check the ancestors for `overflow` before anything else.
+>
 > **Common wrong answer:** "`fixed` is always relative to the viewport." A transformed ancestor breaks that.
 >
 > **Follow-ups:** "Why doesn't my sticky header stick?" → Look for an ancestor with `overflow` set, a missing `top` value, or a parent that is only as tall as the header.
@@ -112,6 +161,25 @@ tags: [interview, front-end-interview, html-and-css]
 > ```
 >
 > Useful tools: `:where()` for zero-specificity defaults (design-system resets that are easy to override), and `@layer` so a utilities layer always beats a components layer, whatever their selectors.
+>
+> **Example (real case):** the design-system "Pay" button turns grey on the checkout page.
+>
+> ```css
+> /* design system */
+> .btn-primary { background: #0a62d0; color: #fff; }         /* (0,1,0) */
+>
+> /* checkout.css, written later by another team */
+> .checkout-form button { background: #eee; color: #222; }   /* (0,1,1): wins */
+> /* result: <button class="btn-primary"> inside the form renders grey */
+>
+> /* fix 1: make the page default weaker than any class */
+> :where(.checkout-form) button { background: #eee; color: #222; }  /* (0,0,1) */
+>
+> /* fix 2: layers, so components always beat page defaults */
+> @layer base, components;
+> ```
+>
+> Result: the Pay button is blue again, with no `!important` and no longer selectors.
 >
 > **Common wrong answer:** "Ten classes beat one ID." They don't. The columns are compared separately, so one ID beats any number of classes.
 >
@@ -140,6 +208,26 @@ tags: [interview, front-end-interview, html-and-css]
 > ```
 >
 > Invalid nesting (a `<div>` inside a `<p>`, interactive content inside a `<button>` or `<a>`) also causes **hydration mismatches** in React, because the browser's parser fixes the markup differently from what React expects.
+>
+> **Example (real case):** a hydration error in a Next.js product page.
+>
+> ```tsx
+> // bug: PriceBox renders a <div>, and a <div> is not allowed inside <p>
+> <p className="desc">
+>   {product.summary}
+>   <PriceBox price={product.price} />
+> </p>
+> // console: "In HTML, <div> cannot be a descendant of <p>.
+> //           This will cause a hydration error."
+>
+> // fix: use an element whose content model allows it
+> <div className="desc">
+>   <p>{product.summary}</p>
+>   <PriceBox price={product.price} />
+> </div>
+> ```
+>
+> The browser's parser closes the `<p>` early, so the server HTML and React's tree no longer match. Correct nesting fixes the warning and the layout jump it causes.
 >
 > **Follow-ups:** "`<section>` vs `<div>`?" → `<section>` is a thematic group that usually has a heading. `<div>` has no meaning.
 >

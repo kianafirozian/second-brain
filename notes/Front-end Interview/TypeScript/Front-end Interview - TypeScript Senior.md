@@ -55,6 +55,23 @@ tags: [interview, front-end-interview, typescript]
 >
 > Watch out: `never` distributes to `never` (an empty union), so `ToArray<never>` is `never`, not `never[]`. Deeply recursive conditional types slow the checker and have depth limits.
 >
+> **Example:**
+>
+> ```ts
+> // Derive the data type from the API function instead of writing it twice
+> type ApiResult<F> = F extends (...a: any[]) => Promise<infer R> ? R : never;
+>
+> async function fetchUser(id: string) {
+>   const res = await fetch(`/api/users/${id}`);
+>   return (await res.json()) as { id: string; name: string; roles: string[] };
+> }
+> type User = ApiResult<typeof fetchUser>;   // { id: string; name: string; roles: string[] }
+>
+> function UserBadge({ user }: { user: User }) { /* … */ }
+> ```
+>
+> Change `fetchUser` and every component typed with `User` updates. The built-in `Awaited<ReturnType<typeof fetchUser>>` does the same.
+>
 > **Common wrong answer:** Thinking `extends` here means class inheritance. It means "is assignable to".
 >
 > **Follow-ups:** "Write `Awaited`-lite." → `type Un<T> = T extends Promise<infer U> ? Un<U> : T`. · "Why does `IsString<string | number>` give `boolean`?" → Distribution: `true | false`.
@@ -87,6 +104,24 @@ tags: [interview, front-end-interview, typescript]
 > ```
 >
 > `string & K` is needed because `keyof T` can include `number` and `symbol`, and `Capitalize` only accepts strings. Mapped types over `keyof T` are *homomorphic*: they keep the original `readonly` and `?` modifiers unless you change them.
+>
+> **Example:**
+>
+> ```tsx
+> type PlayerEvents = { play: { at: number }; pause: { at: number }; ended: void };
+>
+> type PlayerProps = {
+>   [K in keyof PlayerEvents as `on${Capitalize<K>}`]?: (e: PlayerEvents[K]) => void;
+> };
+> // { onPlay?: (e: { at: number }) => void; onPause?: …; onEnded?: (e: void) => void }
+>
+> function VideoPlayer(props: PlayerProps) { /* call props.onPlay?.({ at: video.currentTime }) */ }
+>
+> <VideoPlayer onPlay={(e) => analytics.track('play', e.at)} />;  // ✓ e is typed
+> <VideoPlayer onPlya={() => {}} />;                               // ✗ typo is an error
+> ```
+>
+> One event map drives the props. Add `seek` to `PlayerEvents` and `onSeek` appears with the right type.
 >
 > **Follow-ups:** "Build typed event handlers `onClick`, `onChange` from an event map." → a mapped type over `keyof E` that remaps each key `K` to the template literal type on + `Capitalize<K & string>`, with value `(e: E[K]) => void`.
 >

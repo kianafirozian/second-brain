@@ -43,6 +43,33 @@ tags: [interview, front-end-interview, state-and-data-fetching]
 >
 > Start local and lift state up only when two components need it. URL state is often forgotten: filters and pagination belong in the URL so the page is shareable and the Back button works.
 >
+> **Example:**
+>
+> ```tsx
+> // One product page, four kinds of state
+> function ProductPage({ id }: { id: string }) {
+>   // Server state: a cached copy of backend data
+>   const { data: product } = useQuery({
+>     queryKey: ["product", id],
+>     queryFn: () => fetch(`/api/products/${id}`).then(r => r.json()),
+>   });
+>   // URL state: survives refresh, shareable
+>   const [params, setParams] = useSearchParams();       // ?color=black&size=42
+>   const color = params.get("color") ?? "black";
+>   // Global client state: shared with the header badge and checkout
+>   const addToCart = useCartStore(s => s.add);
+>   // Local state: only this component cares
+>   const [zoomOpen, setZoomOpen] = useState(false);
+>
+>   return <ProductView product={product} color={color} onAdd={addToCart} onZoom={setZoomOpen} />;
+> }
+> // Send the link /products/9?color=black&size=42 to a friend → same variant opens.
+> // Admin changes the price → the product query refetches on focus; nothing else to sync.
+> // Close the tab → the zoom state is gone (fine), the cart is kept (persisted store).
+> ```
+>
+> Ask two questions per value: who owns the truth (server, URL, app, component), and who needs to read it. The answers pick the tool.
+>
 > **Common wrong answer:** "Put everything in Redux so it's in one place."
 >
 > **Follow-ups:** "Where does the logged-in user go?" → Usually server state (a `/me` query), maybe mirrored in context for convenience.

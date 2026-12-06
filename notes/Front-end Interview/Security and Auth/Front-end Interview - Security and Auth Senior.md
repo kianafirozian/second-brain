@@ -45,6 +45,35 @@ tags: [interview, front-end-interview, security-and-auth]
 >
 > Details that show seniority: check `state` (CSRF on the callback) and `nonce` (ID token replay); the **ID token** is for the client to learn who the user is, and the **access token** is for APIs; Keycloak roles live in `realm_access`/`resource_access` claims; logout should call the end-session endpoint; silent renew uses refresh tokens (iframe-based renew breaks under third-party cookie blocking). Libraries: `keycloak-js`, `oidc-client-ts`, or Auth.js in Next.js.
 >
+> **Example: keycloak-js in a React SPA, and the Keycloak client settings**
+>
+> ```ts
+> // Keycloak admin → Clients → "web"
+> //   Client authentication: OFF        (public client, no secret)
+> //   Standard flow: ON   Implicit flow: OFF   Direct access grants: OFF
+> //   Valid redirect URIs: https://shop.example.ir/*
+> //   Web origins: https://shop.example.ir
+> //   Advanced → Proof Key for Code Exchange method: S256
+>
+> import Keycloak from "keycloak-js";
+> export const kc = new Keycloak({ url: "https://auth.example.ir", realm: "shop", clientId: "web" });
+>
+> const authenticated = await kc.init({
+>   onLoad: "check-sso",        // don't force login on public pages
+>   pkceMethod: "S256",
+>   checkLoginIframe: false,    // the iframe breaks when third-party cookies are blocked
+> });
+>
+> // before each API call: refresh if the token expires within 30 s
+> await kc.updateToken(30);
+> fetch("/api/orders", { headers: { Authorization: `Bearer ${kc.token}` } });
+>
+> // What you see in the address bar after login (fragment response mode):
+> // https://shop.example.ir/#state=7a1f…&session_state=…&code=4c2e…
+> ```
+>
+> The library does the verifier, challenge, `state` and `nonce` work. Setting PKCE to S256 on the Keycloak client makes the server reject any code exchange that doesn't include the verifier.
+>
 > **Common wrong answer:** "Store the client secret in the SPA's env." Anything in the bundle is public.
 >
 > **Follow-ups:** "Why is a BFF often preferred now?" → It keeps tokens off the browser entirely (see the Expert file).
@@ -73,6 +102,35 @@ tags: [interview, front-end-interview, security-and-auth]
 > Rollout: `Content-Security-Policy-Report-Only` → collect reports (Sentry supports CSP reports) → fix inline handlers and `eval` → enforce. In Next.js, generate a fresh nonce per request in middleware or proxy and pass it to scripts. This makes pages dynamic, which is a trade-off with static caching. Add **Trusted Types** (`require-trusted-types-for 'script'`) to lock down DOM XSS sinks where browsers support it.
 >
 > Related headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security`, `Permissions-Policy`.
+>
+> **Example: nonce-based CSP in Next.js, and what a violation looks like**
+>
+> ```ts
+> // middleware.ts (proxy.ts in Next.js 16)
+> import { NextResponse, type NextRequest } from "next/server";
+>
+> export function middleware(req: NextRequest) {
+>   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+>   const csp = [
+>     "default-src 'self'",
+>     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+>     `style-src 'self' 'nonce-${nonce}'`,
+>     "img-src 'self' blob: data: https://cdn.example.ir",
+>     "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
+>   ].join("; ");
+>   const headers = new Headers(req.headers);
+>   headers.set("x-nonce", nonce);                 // Next reads it and nonces its own scripts
+>   const res = NextResponse.next({ request: { headers } });
+>   res.headers.set("Content-Security-Policy-Report-Only", csp); // switch name to enforce
+>   return res;
+> }
+>
+> // An injected <script>alert(1)</script> now logs in the console:
+> //   [Report Only] Refused to execute inline script because it violates the
+> //   following Content Security Policy directive: "script-src 'self' 'nonce-…'"
+> ```
+>
+> Ship it as `-Report-Only`, fix what the reports show for a week or two, then rename the header to enforce it. A per-request nonce makes every page dynamic, so static pages lose CDN caching.
 >
 > **Common wrong answer:** "`'unsafe-inline'` in script-src is fine." It removes most of CSP's protection.
 >

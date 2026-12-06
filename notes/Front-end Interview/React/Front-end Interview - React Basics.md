@@ -53,6 +53,30 @@ tags: [interview, front-end-interview, react]
 > - Mutating state in place (`items.push(x); setItems(items)`) doesn't re-render, because the reference is the same.
 > - React Compiler can skip re-renders automatically by memoizing components and values.
 >
+> **Example:**
+>
+> ```tsx
+> // Product page: the "Add to cart" click re-renders more than you think
+> function ProductPage({ product }: { product: Product }) {
+>   const [qty, setQty] = useState(1);
+>   return (
+>     <>
+>       <Gallery images={product.images} />            {/* 30 <img>, no props changed */}
+>       <QuantityPicker value={qty} onChange={setQty} />
+>       <Reviews productId={product.id} />             {/* 200 reviews, no props changed */}
+>     </>
+>   );
+> }
+> // Click "+" on the quantity picker. React DevTools Profiler shows:
+> //   ProductPage ✔  QuantityPicker ✔  Gallery ✔  Reviews ✔   (all 4 rendered)
+>
+> const Reviews = memo(function Reviews({ productId }: { productId: string }) { /* … */ });
+> const Gallery = memo(function Gallery({ images }: { images: string[] }) { /* … */ });
+> // Click "+" again: ProductPage ✔  QuantityPicker ✔  Gallery ✖  Reviews ✖
+> ```
+>
+> Only the component that owns `qty` and its children re-render. `memo` works here because `product.images` and `product.id` keep the same reference between renders. An even simpler fix: move `qty` into `QuantityPicker` so `ProductPage` never re-renders at all.
+>
 > **Common wrong answer:** "A component re-renders only when its props change." Without `memo`, it re-renders whenever its parent does.
 >
 > **Follow-ups:** "How do you see why something re-rendered?" → React DevTools Profiler with "Record why each component rendered".
@@ -80,6 +104,33 @@ tags: [interview, front-end-interview, react]
 > - Don't generate keys during render (`key={Math.random()}` or `crypto.randomUUID()`): every render creates new components and wipes their state.
 > - Index is acceptable only for static lists that never reorder and have no state.
 > - Keys also work outside lists: changing `key` on a component forces React to unmount it and mount a fresh one. That's the clean way to reset a form when the selected user changes: `<Profile key={userId} />`.
+>
+> **Example:**
+>
+> ```tsx
+> // Cart page: each row has a quantity <input> the user can edit
+> function CartRow({ item, onRemove }: { item: CartItem; onRemove: () => void }) {
+>   const [qty, setQty] = useState(item.qty);        // local state per row
+>   return (
+>     <li>
+>       {item.title}
+>       <input type="number" value={qty} onChange={e => setQty(+e.target.value)} />
+>       <button onClick={onRemove}>Remove</button>
+>     </li>
+>   );
+> }
+>
+> // ❌ Bug: key={index}
+> {cart.map((item, i) => <CartRow key={i} item={item} onRemove={() => remove(item.id)} />)}
+> // Cart: [Shoes qty 1, Hat qty 1]. Change Hat's qty to 5, then remove Shoes.
+> // Screen: [Hat qty 1]  ← the qty 5 belonged to row index 1, which no longer exists
+>
+> // ✅ Fix: key={item.id}
+> {cart.map(item => <CartRow key={item.id} item={item} onRemove={() => remove(item.id)} />)}
+> // Same steps → Screen: [Hat qty 5]
+> ```
+>
+> With index keys React thinks you deleted the *last* row and changed the first row's props, so the Shoes row's state (qty 1) is reused for Hat.
 >
 > **Common wrong answer:** "Keys are for performance only." They're mainly for correctness of state.
 >
@@ -150,6 +201,30 @@ tags: [interview, front-end-interview, react]
 > - Objects and functions created during render are new every render. As dependencies, they make the effect run every time. Move them inside the effect, or memoize them.
 > - Effects are for syncing with external systems (sockets, timers, browser APIs, non-React widgets). Computing data from props or responding to clicks doesn't need an effect.
 > - For data fetching, guard against races: use an `ignore` flag or `AbortController` in the cleanup. Better, use a query library.
+>
+> **Example:**
+>
+> ```tsx
+> // Order tracking page: one live connection per open order
+> function OrderTracker({ orderId }: { orderId: string }) {
+>   const [status, setStatus] = useState("connecting…");
+>   useEffect(() => {
+>     console.log("open", orderId);
+>     const es = new EventSource(`/api/orders/${orderId}/events`);
+>     es.onmessage = e => setStatus(JSON.parse(e.data).status);
+>     return () => { console.log("close", orderId); es.close(); };
+>   }, [orderId]);
+>   return <p>Order {orderId}: {status}</p>;
+> }
+> // Console when the user opens order 41, then switches to order 42, then leaves:
+> //   open 41
+> //   close 41     ← cleanup of the previous run
+> //   open 42
+> //   close 42     ← unmount
+> // Without the cleanup: 41's stream keeps running and can overwrite 42's status.
+> ```
+>
+> The cleanup always runs with the *old* `orderId`, so each run closes exactly what it opened.
 >
 > **Common wrong answer:** "`[]` means componentDidMount, so I can leave dependencies out." Leaving out a value you read gives you its stale first-render value.
 >

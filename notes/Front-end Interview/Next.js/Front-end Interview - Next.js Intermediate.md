@@ -60,6 +60,26 @@ tags: [interview, front-end-interview, nextjs]
 >
 > Patterns: wrap providers (theme, React Query) in one small client `Providers` component; pass Server Components as `children` into client wrappers instead of importing them; use the `server-only` package to make server code fail loudly if imported into the client.
 >
+> **Example:**
+>
+> A real error from a product page: passing a click handler from a Server Component to a Client Component.
+>
+> ```tsx
+> // ❌ app/products/[slug]/page.tsx (Server Component)
+> <QuantityPicker max={p.stock} onChange={(qty) => console.log(qty)} />
+> // Error: Functions cannot be passed directly to Client Components
+> // unless you explicitly expose it by marking it with "use server".
+>
+> // ✅ pass plain data; the handler lives inside the client component
+> <QuantityPicker productId={p.id} max={p.stock} />
+>
+> // ✅ or pass a Server Action (a function marked 'use server')
+> import { addToCart } from './actions'          // actions.ts starts with 'use server'
+> <QuantityPicker productId={p.id} max={p.stock} action={addToCart} />
+> ```
+>
+> Props crossing the server → client boundary must be serializable: strings, numbers, plain objects, Dates, JSX and Server Actions. Normal functions and class instances aren't.
+>
 > **Common wrong answer:** Putting `'use client'` on the root layout "to make things work". The whole app becomes client-side.
 >
 > **Follow-ups:** "Can a client component import a server component?" → Not directly; pass it in as `children` or a prop.
@@ -92,6 +112,28 @@ tags: [interview, front-end-interview, nextjs]
 > ```
 >
 > Layers to name: request memoization (same fetch in one render runs once), the data cache (persisted fetch results), the full route cache (prerendered HTML/RSC payload of static routes), and the client router cache (RSC payloads kept in the browser during navigation).
+>
+> **Example:**
+>
+> A shop upgrades from Next 14 to 15. Same code, different behavior:
+>
+> ```ts
+> // app/products/[slug]/page.tsx
+> const product = await fetch(`${API}/products/${slug}`).then(r => r.json())
+> const stock   = await fetch(`${API}/stock/${slug}`).then(r => r.json())
+>
+> // Next 14: both cached forever by default → stock showed "3 left" for days (bug)
+> // Next 15: neither cached → correct stock, but every visit hits the API (slow + costly)
+>
+> // ✅ choose per data source
+> const product = await fetch(`${API}/products/${slug}`, {
+>   next: { revalidate: 600, tags: [`product:${slug}`] },   // description, images: 10 min is fine
+> }).then(r => r.json())
+> const stock = await fetch(`${API}/stock/${slug}`, { cache: 'no-store' })  // always fresh
+>   .then(r => r.json())
+> ```
+>
+> Expected: product data is served from the data cache (API called at most once per 10 minutes per product), while stock is fetched on every request. Because of `no-store` the route is dynamic, so the slow part is a good candidate for a `<Suspense>` boundary.
 >
 > **Common wrong answer:** Describing the Next 14 defaults ("everything is cached unless you opt out") as current behaviour.
 >
@@ -141,6 +183,35 @@ tags: [interview, front-end-interview, nextjs]
 >
 > Static `metadata` objects work for fixed pages; layouts merge with children. For RTL Persian sites, set `lang="fa" dir="rtl"` on `<html>` in the root layout.
 >
+> **Example:**
+>
+> Bug report: "When I share a product in Telegram it shows the shop's generic title, and a deleted product's page is titled `undefined | Shop`."
+>
+> ```tsx
+> // ❌ only a static title in app/layout.tsx:  export const metadata = { title: 'Shop' }
+>
+> // ✅ app/products/[slug]/page.tsx
+> import { notFound } from 'next/navigation'
+> export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+>   const p = await getProduct((await params).slug)
+>   if (!p) notFound()                                   // real 404, no "undefined" title
+>   return {
+>     title: `${p.name} | ${p.priceToman.toLocaleString('fa-IR')} تومان`,
+>     alternates: { canonical: `/products/${p.slug}` },
+>     openGraph: { title: p.name, images: [{ url: p.image, width: 1200, height: 630 }] },
+>   }
+> }
+> ```
+>
+> ```html
+> <!-- view-source of /products/samsung-a55 after the fix -->
+> <title>Samsung Galaxy A55 | ۱۸٬۹۰۰٬۰۰۰ تومان</title>
+> <link rel="canonical" href="https://shop.ir/products/samsung-a55">
+> <meta property="og:image" content="https://cdn.shop.ir/p/a55-og.jpg">
+> ```
+>
+> Canonical links resolve to absolute URLs only if `metadataBase` is set in the root layout's metadata. Telegram caches link previews, so test with a fresh URL.
+>
 > **Follow-ups:** "What about slugs not returned by `generateStaticParams`?" → By default they render on demand and get cached (`dynamicParams`); set it to `false` to 404 them.
 >
 > **Learn it:** _No vault lesson yet._
@@ -174,6 +245,28 @@ tags: [interview, front-end-interview, nextjs]
 > ```
 >
 > Don't do heavy work (DB queries) in middleware, and don't treat it as your only auth check; verify again where the data is read.
+>
+> **Example:**
+>
+> A real route handler: the payment gateway sends the user back to your site after they pay.
+>
+> ```ts
+> // app/payment/callback/route.ts
+> export async function GET(req: Request) {
+>   const url = new URL(req.url)
+>   const orderId = url.searchParams.get('orderId')
+>   const authority = url.searchParams.get('Authority')
+>   if (!orderId || !authority || url.searchParams.get('Status') !== 'OK') {
+>     return Response.redirect(new URL(`/checkout/${orderId}?paid=0`, req.url), 303)
+>   }
+>   // never trust the query string: verify server-to-server with the merchant secret
+>   const ok = await gateway.verify({ orderId, authority, merchantId: process.env.MERCHANT_ID! })
+>   if (ok) await markOrderPaid(orderId)                  // idempotent: safe if the user refreshes
+>   return Response.redirect(new URL(`/orders/${orderId}?paid=${ok ? 1 : 0}`, req.url), 303)
+> }
+> ```
+>
+> Expected: a user who edits the URL to `Status=OK` without paying gets `paid=0`, because only the server-to-server `verify` call can mark the order paid. Middleware is the wrong place for this: it should stay small, and this needs a network call and a database write.
 >
 > **Common wrong answer:** Calling your own route handlers from Server Components (`fetch('/api/jobs')`). Call the data function directly; the HTTP hop adds latency and breaks during build.
 >

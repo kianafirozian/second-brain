@@ -41,6 +41,25 @@ tags: [interview, front-end-interview, performance]
 >
 > Supporting metrics: TTFB (server/network), FCP (first paint of any content), TBT (lab proxy for INP). FID only measured the *delay* before the first interaction's handler started; INP covers the whole interaction and all interactions on the page.
 >
+> **Example:**
+>
+> A real field report for a product page, read the way an interviewer expects:
+>
+> ```text
+> /products/[slug] · mobile · p75 · last 28 days (CrUX)
+> LCP  3.1 s   ✗ needs improvement   hero image has loading="lazy"
+> INP  180 ms  ✓ good
+> CLS  0.21    ✗ needs improvement   "Free delivery today" banner injected above the price
+> → the page FAILS Core Web Vitals: all three must be good at p75
+> ```
+>
+> ```css
+> /* CLS fix: reserve the banner's space before the JS that fills it runs */
+> .promo-slot { min-height: 48px; }
+> ```
+>
+> Expected after the fixes (remove `loading="lazy"` from the hero, reserve the slot): LCP around 2.2 s and CLS around 0.02. Field data updates over 28 days, so check your own RUM for faster feedback.
+>
 > **Common wrong answer:** Still naming FID as a Core Web Vital, or quoting the average instead of p75.
 >
 > **Follow-ups:** "What does p75 mean?" → 75 % of visits must be at or under the threshold for the page to pass.
@@ -68,6 +87,34 @@ tags: [interview, front-end-interview, performance]
 > ```
 >
 > A page can score 95 in Lighthouse on a fast laptop and still fail INP for users on cheap Android phones over mobile data. Use both: Lighthouse CI (or budgets) to stop regressions before merge, and field data to decide what to fix. Lab tools also help *debug* a field problem once you know which page and metric are bad.
+>
+> **Example:**
+>
+> Real setup: Lighthouse CI blocks regressions on a pull request; field data decides what to work on.
+>
+> ```json
+> // lighthouserc.json
+> {
+>   "ci": {
+>     "collect": { "url": ["http://localhost:3000/products/samsung-a55"], "numberOfRuns": 3 },
+>     "assert": {
+>       "assertions": {
+>         "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+>         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+>         "total-blocking-time": ["warn", { "maxNumericValue": 200 }]
+>       }
+>     }
+>   }
+> }
+> ```
+>
+> ```text
+> PR #482 "add chat widget"   → lhci: total-blocking-time 640 ms > 200 ms  ⚠
+> Lab (Lighthouse, laptop):     LCP 1.8 s   TBT 90 ms   score 94
+> Field (RUM, p75, mobile):     LCP 3.4 s   INP 310 ms  ← this is what to fix
+> ```
+>
+> The gap between lab and field is normal. Real users have slower phones, cold caches and third-party scripts, and they actually tap things.
 >
 > **Common wrong answer:** "We have 100 in Lighthouse, so performance is fine."
 >

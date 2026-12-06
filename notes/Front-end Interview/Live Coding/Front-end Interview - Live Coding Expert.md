@@ -67,6 +67,25 @@ tags: [interview, front-end-interview, live-coding]
 >
 > Extensions to mention: TTL per entry (store `expiresAt` and check it in `get`), size-based eviction (sum of byte sizes instead of a count), and an `onEvict` callback to release resources (e.g., `URL.revokeObjectURL`). Front-end uses: caching search results, decoded images and computed layouts.
 >
+> **Example:** parts search cache
+>
+> ```ts
+> const cache = new LRUCache<string, Part[]>(3);
+>
+> async function searchParts(q: string): Promise<Part[]> {
+>   const hit = cache.get(q);
+>   if (hit) return hit;                                  // instant, no request
+>   const res = await fetch(`/api/parts?q=${encodeURIComponent(q)}`).then(r => r.json());
+>   cache.set(q, res);
+>   return res;
+> }
+> // The user searches: oil, tire, brake, oil, battery
+> // Requests sent:     oil, tire, brake, battery   (the second "oil" is a cache hit)
+> // Cache afterwards:  brake, oil, battery         ("tire" was least recent → evicted)
+> ```
+>
+> This trace was checked in Node. Backspacing to an earlier query feels instant, and memory stays bounded however long the user keeps typing.
+>
 > **Follow-ups:** "Why not a plain object?" → no guaranteed order for integer-like keys, string keys only, prototype keys.
 >
 > **Learn it:** [[Caching In-Memory LRU vs Redis]] · [[Programming Fundamentals Hash Maps and Sets]]
@@ -133,6 +152,25 @@ tags: [interview, front-end-interview, live-coding]
 >
 > What a production version adds: **batching** (several writes trigger one run), **glitch-free ordering** (a memo is updated before the effects that read it, using a topological order or push-pull marking), effect disposal and owner trees, and scheduling effects in microtasks.
 >
+> **Example:** live cart total
+>
+> ```ts
+> // Cart summary: the discount only applies when a coupon is set
+> const [subtotal, setSubtotal] = createSignal(1_000_000);
+> const [coupon, setCoupon] = createSignal<string | null>(null);
+> const total = createMemo(() => (coupon() === "OFF10" ? subtotal() * 0.9 : subtotal()));
+>
+> createEffect(() => {
+>   summaryEl.textContent = `Total: ${total().toLocaleString("en-US")} IRR`;
+> });
+> // → "Total: 1,000,000 IRR"
+> setSubtotal(1_200_000);  // → "Total: 1,200,000 IRR"
+> setCoupon("OFF10");      // → "Total: 1,080,000 IRR"
+> setCoupon("OFF10");      // nothing: same value, Object.is skips the update
+> ```
+>
+> Checked in Node with this exact implementation. Only the one text node updates, with no component re-render and no dependency arrays.
+>
 > **Common wrong answer:** Subscribing without cleanup. An effect that conditionally stopped reading a signal keeps re-running forever and leaks memory.
 >
 > **Follow-ups:** "Why does destructuring props break reactivity in Solid?" → props are getters; destructuring reads them once, outside any tracking scope.
@@ -176,6 +214,26 @@ tags: [interview, front-end-interview, live-coding]
 > - **Cancellation:** pass an `AbortSignal` into each task, and check `signal.aborted` before claiming the next index.
 > - **Why limit at all:** browsers allow only a few connections per host on HTTP/1.1, servers rate-limit, and memory spikes with too many files in flight.
 > - **Streaming results:** call an `onResult(i, value)` callback for progress bars.
+>
+> **Example:** inspection photo upload
+>
+> ```ts
+> // Car inspection app: 24 photos, 3 uploads at a time on a phone network
+> const tasks = photos.map(file => async () => {
+>   const body = new FormData();
+>   body.append("photo", file);
+>   const res = await fetch(`/api/inspections/${inspectionId}/photos`, { method: "POST", body });
+>   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+>   setUploaded(n => n + 1);                 // progress bar: 1/24, 2/24, …
+>   return (await res.json()).url as string;
+> });
+> const urls = await runWithConcurrency(tasks, 3);
+>
+> // Bug to avoid: photos.map(f => upload(f)) starts all 24 at once.
+> // Low-end phones stall, and the API answers 429 Too Many Requests.
+> ```
+>
+> This version is fail-fast: one failed photo rejects the whole batch. For uploads, the settle-all variant is usually better, so the UI can offer "Retry 2 failed photos".
 >
 > **Follow-ups:** "What's the time complexity?" → total time ≈ (sum of task durations) / limit, if durations are similar.
 >

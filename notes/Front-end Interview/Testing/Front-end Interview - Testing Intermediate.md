@@ -51,6 +51,22 @@ tags: [interview, front-end-interview, testing]
 > });
 > ```
 >
+> **Example (real case):** a test that broke on a harmless refactor, rewritten so it only breaks on real bugs.
+>
+> ```tsx
+> // brittle: tied to class names and DOM structure
+> const btn = container.querySelector(".cart-item .btn-danger")!;
+> fireEvent.click(btn);
+> // broke when the team renamed .btn-danger to .btn-destructive
+>
+> // robust: how a user finds it
+> const row = screen.getByRole("listitem", { name: /galaxy a55/i });
+> await user.click(within(row).getByRole("button", { name: /remove/i }));
+> expect(screen.queryByRole("listitem", { name: /galaxy a55/i })).not.toBeInTheDocument();
+> ```
+>
+> The robust version also fails when the icon-only remove button loses its accessible name, which is a real bug for screen reader users.
+>
 > **Common wrong answer:** Testing state or props (`wrapper.state()`, Enzyme style). That's implementation detail and breaks on every refactor.
 >
 > **Follow-ups:** "Why `userEvent` over `fireEvent`?" → It simulates the full event sequence (focus, keydown, input, keyup, click) the way a browser does.
@@ -81,6 +97,27 @@ tags: [interview, front-end-interview, testing]
 > ```
 >
 > Tips: `onUnhandledRequest: 'error'` catches calls you forgot to mock. Give each test a **fresh QueryClient** with `retry: false` so cached data and retries don't leak between tests.
+>
+> **Example (real case):** testing the cart's error state, and the React Query default that makes the test time out.
+>
+> ```tsx
+> import { http, HttpResponse, delay } from "msw";
+>
+> test("shows an error and retries", async () => {
+>   server.use(http.get("/api/cart", () => new HttpResponse(null, { status: 500 })));
+>   renderWithClient(<CartPage />);
+>   expect(await screen.findByText(/couldn't load your cart/i)).toBeVisible();
+>
+>   server.use(http.get("/api/cart", async () => { await delay(100); return HttpResponse.json({ items: [] }); }));
+>   await user.click(screen.getByRole("button", { name: /try again/i }));
+>   expect(await screen.findByText(/your cart is empty/i)).toBeVisible();
+> });
+>
+> // gotcha: React Query retries 3 times with backoff, so the error shows after ~7 s
+> const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+> ```
+>
+> Without `retry: false`, the `findByText` waits its default 1 s and fails, even though the component is correct.
 >
 > **Follow-ups:** "Contract drift?" → Generate handlers or types from the OpenAPI spec so the mocks match the real API.
 >
@@ -115,6 +152,25 @@ tags: [interview, front-end-interview, testing]
 > ```
 >
 > Pitfalls: putting side effects inside `waitFor` (it retries the callback), using `waitFor` around `getBy` when `findBy` would do, forgetting providers (wrap them in a custom `render`), and mixing real and fake timers.
+>
+> **Example (real case):** a debounced product search test that hangs forever.
+>
+> ```tsx
+> // bug: fake timers + userEvent without telling userEvent about them
+> vi.useFakeTimers();
+> const user = userEvent.setup();
+> await user.type(screen.getByRole("searchbox"), "iphone");  // hangs: userEvent waits on a fake timer
+>
+> // fix: let userEvent advance the fake clock
+> const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+> await user.type(screen.getByRole("searchbox"), "iphone");
+> expect(fetchSpy).not.toHaveBeenCalled();         // still inside the 300 ms debounce
+> await act(() => vi.advanceTimersByTimeAsync(300));
+> expect(fetchSpy).toHaveBeenCalledTimes(1);       // one request, not six
+> expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("q=iphone"));
+> ```
+>
+> The real behavior under test: typing six letters sends one request, not six.
 >
 > **Follow-ups:** "Where do you put providers?" → A `renderWithProviders` helper that takes optional initial state and router.
 >

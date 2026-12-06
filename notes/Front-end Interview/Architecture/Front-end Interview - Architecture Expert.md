@@ -46,6 +46,34 @@ tags: [interview, front-end-interview, architecture]
 >    - Errors: per-section error boundaries.
 >    - Monitoring: RUM for Web Vitals.
 >
+> **Example: the API contract and URL state you'd sketch on the whiteboard**
+>
+> ```ts
+> // GET /api/products?category=tires&brand=michelin,pirelli&sort=price_asc&cursor=eyJpZCI6MTIzfQ&limit=24
+> {
+>   "items": [{ "id": "p_901", "title": "Michelin Primacy 4 205/55R16",
+>               "price": 48500000, "currency": "IRR", "inStock": true,
+>               "image": { "src": "https://img.example.ir/p_901.avif", "w": 600, "h": 600 } }],
+>   "nextCursor": "eyJpZCI6MTQ3fQ",          // null on the last page
+>   "facets": { "brand": [{ "value": "michelin", "count": 128 }, { "value": "pirelli", "count": 96 }] },
+>   "total": 1240
+> }
+>
+> // Filters live in the URL: shareable, back button works, SSR reads the same params
+> function useFilters() {
+>   const params = useSearchParams(), router = useRouter(), pathname = usePathname();
+>   const set = (key: string, value: string | null) => {
+>     const next = new URLSearchParams(params);
+>     value ? next.set(key, value) : next.delete(key);
+>     next.delete("cursor");                 // new filter → start from page 1
+>     router.replace(`${pathname}?${next}`, { scroll: false });
+>   };
+>   return { brand: params.get("brand")?.split(",") ?? [], sort: params.get("sort") ?? "relevance", set };
+> }
+> ```
+>
+> Drawing the JSON response shows you thought about the image size (to avoid CLS), facet counts and cursor pagination. The hook shows the URL is the single source of truth for filters.
+>
 > **Common wrong answer:** Jumping straight into components without asking questions, or designing only the backend.
 >
 > **Follow-ups:** "Infinite scroll or pagination?" → Pagination is better for SEO and returning to a spot. Infinite scroll suits discovery but needs scroll restoration and a reachable footer. A hybrid "Load more" with URL cursors is a good middle ground.
@@ -67,6 +95,34 @@ tags: [interview, front-end-interview, architecture]
 > Bridging concerns: **state** (go through the backend or URL, or bridge with a small event bus or an RxJS↔store adapter), **auth** (one token source), **styles** (shared tokens, avoid global CSS collisions), **routing** (one owner of history), and **bundle size** (two frameworks for a while, so lazy-load).
 >
 > Plan: inventory screens by traffic and complexity → build the shared foundations (design system, API client) → migrate leaf screens first → measure each step → delete Angular code as you go → decide when to remove Angular entirely.
+>
+> **Example: route split in Nginx, and React mounted inside Angular**
+>
+> ```ts
+> # nginx.conf: one domain, two apps; move routes over one by one
+> location /orders/   { proxy_pass http://react-web:3000; }   # migrated
+> location /          { proxy_pass http://angular-web:80; }   # everything else
+>
+> // Angular wrapper that hosts a React screen (for leaf widgets inside Angular pages)
+> import { Component, ElementRef, Input, NgZone, ViewChild } from "@angular/core";
+> import { createElement } from "react";
+> import { createRoot, type Root } from "react-dom/client";
+> import { OrdersPage } from "@acme/orders-react";
+>
+> @Component({ selector: "app-react-orders", standalone: true, template: `<div #host></div>` })
+> export class ReactOrdersComponent {
+>   @ViewChild("host", { static: true }) host!: ElementRef<HTMLDivElement>;
+>   @Input() userId!: string;
+>   private root?: Root;
+>   constructor(private zone: NgZone) {}
+>   ngAfterViewInit() { this.zone.runOutsideAngular(() => { this.root = createRoot(this.host.nativeElement); this.render(); }); }
+>   ngOnChanges() { this.render(); }
+>   ngOnDestroy() { this.root?.unmount(); }
+>   private render() { this.root?.render(createElement(OrdersPage, { userId: this.userId })); }
+> }
+> ```
+>
+> Nginx moves whole routes. The wrapper moves single widgets inside Angular pages. `runOutsideAngular` stops React's events from triggering Angular change detection, and `unmount` in `ngOnDestroy` prevents leaks.
 >
 > **Common wrong answer:** "Freeze features and rewrite in 6 months."
 >

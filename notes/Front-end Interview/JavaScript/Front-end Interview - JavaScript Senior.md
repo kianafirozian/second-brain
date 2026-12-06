@@ -90,6 +90,33 @@ tags: [interview, front-end-interview, javascript]
 > - Debounce reduces requests, but it doesn't solve out-of-order responses. You still need `AbortController` or key checks.
 > - Often a better fix than throttling scroll is not listening at all: `IntersectionObserver` for "is it visible", CSS `position: sticky` for headers.
 >
+> **Example:**
+>
+> ```js
+> function debounce(fn, ms) {
+>   let t;
+>   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+> }
+>
+> let inflight;
+> const search = debounce(async (q) => {
+>   inflight?.abort();                               // cancel the older, slower request
+>   inflight = new AbortController();
+>   try {
+>     const res = await fetch(`/api/products?q=${encodeURIComponent(q)}`, { signal: inflight.signal });
+>     renderResults(await res.json());
+>   } catch (e) {
+>     if (e.name !== 'AbortError') throw e;
+>   }
+> }, 300);
+>
+> input.addEventListener('input', (e) => search(e.target.value));
+> // "lap" then "laptop stand": only "laptop stand" results render,
+> // even if the "lap" response would have arrived last
+> ```
+>
+> Debounce cuts the number of requests. `AbortController` stops an older response from overwriting newer results.
+>
 > **Common wrong answer:** Swapping the definitions, or debouncing scroll handlers (the UI then updates only after scrolling stops).
 >
 > **Follow-ups:** "Implement both" → [[Front-end Interview - Live Coding Intermediate]].

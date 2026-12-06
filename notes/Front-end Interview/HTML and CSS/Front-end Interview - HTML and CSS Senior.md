@@ -46,6 +46,27 @@ tags: [interview, front-end-interview, html-and-css]
 >
 > Debug it in DevTools: the Layers panel, or check each ancestor's computed `transform`, `opacity` and `filter`.
 >
+> **Example (real case):** a product card's "⋯" menu opens **under** the next card.
+>
+> ```css
+> .card { transition: transform .15s; }
+> .card:hover { transform: translateY(-2px); }   /* every hovered card: new stacking context */
+> .card .menu { position: absolute; z-index: 100; }
+> /* result: the menu in card 1 is painted under card 2,
+>    because z-index: 100 only counts inside card 1 */
+>
+> /* fix: lift the whole card while its menu is open */
+> .card:has(.menu:not([hidden])) { position: relative; z-index: 1; }
+> ```
+>
+> ```html
+> <!-- or use the top layer: no z-index at all -->
+> <button popovertarget="card-42-menu">⋯</button>
+> <div id="card-42-menu" popover>…</div>
+> ```
+>
+> Raising the menu to 99999 changes nothing. You have to raise the card that holds it, or move the menu out with a popover or a portal.
+>
 > **Common wrong answer:** "Increase the z-index." It can't escape the parent's context.
 >
 > **Follow-ups:** "What's the top layer?" → A browser-managed layer above the document, used by `showModal()` dialogs, popovers and fullscreen elements.
@@ -64,6 +85,27 @@ tags: [interview, front-end-interview, html-and-css]
 > - **DX upside:** styles live with components, props drive styles and themes are typed, which is why teams still choose it.
 >
 > Migration options: keep MUI but move custom styles to CSS Modules or Sass, use MUI's CSS variables mode so theme switches don't re-render, or evaluate Pigment CSS (check how mature it is at the time). Measure before migrating: profile render time with React DevTools and the Performance panel.
+>
+> **Example (real case):** a Next.js App Router migration breaks a styled-components page.
+>
+> ```tsx
+> // app/product/[id]/page.tsx  (a Server Component by default)
+> const Title = styled.h1`font-size: 24px;`;
+> export default async function Page() { return <Title>…</Title>; }
+> // error: createContext only works in Client Components.
+> // Runtime CSS-in-JS needs React context in the browser.
+>
+> // fix (zero-runtime): CSS Modules work in Server Components
+> import s from "./product.module.css";
+> export default async function Page() { return <h1 className={s.title}>…</h1>; }
+>
+> // dynamic values: a data attribute or a CSS variable, not a new class per value
+> <tr data-status={order.status} style={{ "--late-days": order.lateDays } as React.CSSProperties} />
+> /* product.module.css */
+> .row[data-status="late"] { background: var(--warning-bg); }
+> ```
+>
+> In a 1,000-row orders table, a props-based `styled.tr` would create and inject styles while rendering. The CSS Module version ships one static file.
 >
 > **Common wrong answer:** "CSS-in-JS is always slow." With mostly static styles, the cost is small. It shows up with heavy dynamic styling in long lists.
 >
@@ -93,6 +135,26 @@ tags: [interview, front-end-interview, html-and-css]
 > - Dark mode isn't inverted colors. Lower the saturation of accents and lift surfaces for elevation instead of using shadows.
 > - Check contrast (4.5:1) in **both** themes.
 > - Tokens can live in a shared JSON file (Style Dictionary) that generates CSS, TS and native outputs.
+>
+> **Example (real case):** users with dark mode saved see a white flash on every page load.
+>
+> ```tsx
+> // bug: the theme is applied after hydration
+> useEffect(() => {
+>   document.documentElement.dataset.theme = localStorage.getItem("theme") ?? "";
+> }, []);
+> // result: the server HTML paints light first, then switches ~300 ms later
+>
+> // fix: a tiny blocking script in <head>, before the page paints
+> // app/layout.tsx
+> <html lang="fa" dir="rtl" suppressHydrationWarning>
+>   <head>
+>     <script dangerouslySetInnerHTML={{ __html:
+>       `try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}` }} />
+>   </head>
+> ```
+>
+> Result: the correct theme is set before first paint. `suppressHydrationWarning` is needed because the server doesn't know the attribute the script added.
 >
 > **Follow-ups:** "Three states?" → Light, dark and *system*. System means no attribute, so it follows the OS.
 >

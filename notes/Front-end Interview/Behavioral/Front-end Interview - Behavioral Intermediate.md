@@ -39,6 +39,14 @@ tags: [interview, front-end-interview, behavioral]
 > - **A:** "I asked what the design was trying to achieve ([goal]). I built a quick prototype and measured [INP / bundle size]. I proposed (a) [cheaper version], (b) the full version in two phases, (c) [alternative]. We picked [option]."
 > - **R:** "We shipped on time, [metric held/improved], and the designer and I now review [performance / feasibility] together at the design stage."
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** Design wanted the insurance quote list to animate all 30 cards in with a staggered blur. About 60% of our users are on low-end Android.
+> - **T:** Ship in two weeks without hurting responsiveness.
+> - **A:** I asked what the animation was for (making the results feel alive while prices load). I built both versions in a day and measured: the full effect pushed INP to 480 ms on a Galaxy A10. I offered three options, and we picked a skeleton shimmer plus a fade on the first 6 cards.
+> - **R:** We shipped on time with INP at 150 ms. Design now invites a frontend developer to every motion-heavy design review.
+>
+> *What the interviewer listens for:* They want to hear that you understood the other person's goal, used data instead of opinions, offered options, and kept the relationship good.
+>
 > **Red flags:** "I was right and they were wrong"; escalating without talking first; going along silently and then complaining.
 >
 > **Follow-ups:** "What if they overruled you?" → Disagree and commit, document the risk, and measure after launch.
@@ -66,6 +74,14 @@ tags: [interview, front-end-interview, behavioral]
 >
 > **Skeleton story:** "On [team], reviews were slow and nitpicky. I [introduced a PR template / lint rules for style / a 24-hour review target / conventional comment labels], and [review time dropped / juniors started asking more questions]."
 >
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** PRs on our team waited 2 days for a first review, and juniors said the comments felt harsh.
+> - **T:** As the senior on the team, I wanted reviews that were faster and taught people something.
+> - **A:** I moved style rules into ESLint and Prettier in CI, added a PR template with a "how to test" section, and started labeling comments (blocking / nit / question). When a junior's PR stored the JWT in localStorage, I wrote a blocking comment explaining the XSS risk and paired with them for 30 minutes on the httpOnly cookie version.
+> - **R:** Median time to first review fell from 2 days to 5 hours. That junior later caught the same issue in someone else's PR.
+>
+> *What the interviewer listens for:* They listen for review priorities (correctness and security before style), a kind tone, automation for nits, and teaching instead of rewriting.
+>
 > **Red flags:** rewriting other people's PRs yourself; "LGTM" without reading; style arguments that a linter should settle.
 >
 > **Learn it:** _No vault lesson yet._
@@ -82,6 +98,14 @@ tags: [interview, front-end-interview, behavioral]
 > - **T:** "I took ownership of finding the root cause."
 > - **A:** "I [added logging/Sentry breadcrumbs], reproduced it with [CPU throttling / a slow 3G profile / a specific locale], and found [responses arriving out of order / a service worker serving an old shell / a `Date` parsed in local time on the server vs the client]. Fix: [AbortController / cache versioning / formatting in UTC]. I added [a test] and [an alert]."
 > - **R:** "The error rate dropped from [x] to [y]. I wrote a short post-mortem, and we added [lint rule / checklist item]."
+>
+> **Sample answer (STAR):** *an illustration with realistic numbers. Swap in your own project.*
+> - **S:** After a promo started, about 2% of shoppers saw the old price in their cart. Nobody could reproduce it.
+> - **T:** I took ownership because it was causing refunds.
+> - **A:** Sentry breadcrumbs showed every affected user had the PWA installed. With an installed PWA I found the service worker served `/api/cart` cache-first from an old precache rule. I switched API routes to network-first with a 3 s timeout, versioned the cache name, and added a Playwright test that changes a price and checks the cart.
+> - **R:** Price complaints went from about 40 a week to zero. We also added a review checklist item for every new service worker caching rule.
+>
+> *What the interviewer listens for:* They want a method (data → reproduce → root cause → fix → regression test → prevention), not luck or a `setTimeout` patch.
 >
 > **Red flags:** "I added a `setTimeout` and it went away"; no root cause; blaming another team.
 >

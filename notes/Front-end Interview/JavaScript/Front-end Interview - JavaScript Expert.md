@@ -48,6 +48,30 @@ tags: [interview, front-end-interview, javascript]
 > - Processing 100k items with `.then()` chains still blocks; chunk with a task-level yield (`setTimeout`, `MessageChannel`, `scheduler.yield()`).
 > - `MutationObserver` callbacks are microtasks too, so an observer that mutates what it observes can loop forever.
 >
+> **Example:**
+>
+> ```js
+> // Product cache: getProduct is async but returns instantly from memory
+> const cache = new Map();
+> async function getProduct(id) { return cache.get(id); }
+>
+> // ✗ 50k awaits on already-resolved promises: all microtasks.
+> //   The spinner never paints and clicks wait until the loop ends.
+> async function buildIndex(ids) {
+>   for (const id of ids) index.add(await getProduct(id));
+> }
+>
+> // ✓ Yield to a real task every 500 items so the browser can render
+> async function buildIndex2(ids) {
+>   for (let i = 0; i < ids.length; i++) {
+>     index.add(await getProduct(ids[i]));
+>     if (i % 500 === 0) await new Promise((r) => setTimeout(r));
+>   }
+> }
+> ```
+>
+> `await` only yields to other microtasks, not to rendering or input. A timer (or `scheduler.yield()`) is a real task boundary.
+>
 > **Common wrong answer:** "Promises are asynchronous, so they can't block." They're asynchronous relative to the current code, but they all run before the next render.
 >
 > **Follow-ups:** "Where does rendering happen in the loop?" → after a task and its microtasks, when the browser decides a frame is due (about every 16.7 ms at 60 Hz). rAF callbacks run just before that.
@@ -75,6 +99,23 @@ tags: [interview, front-end-interview, javascript]
 > function track(el) { meta.set(el, { seenAt: Date.now() }); }
 > // when el is removed and dropped, its metadata can be collected too
 > ```
+>
+> **Example:**
+>
+> ```js
+> // WeakMap: tooltip data dies together with its element
+> const tooltipData = new WeakMap();
+> function attachTooltip(el, text) { tooltipData.set(el, { text, shownAt: 0 }); }
+>
+> // Hot path: don't allocate a new object per pointermove (frequent minor GCs → jank)
+> const pos = { x: 0, y: 0 };                      // one object, reused
+> canvas.addEventListener('pointermove', (e) => {
+>   pos.x = e.offsetX; pos.y = e.offsetY;          // instead of draw({ x, y }) every event
+>   draw(pos);
+> });
+> ```
+>
+> Removed elements and their tooltip data become unreachable together. In a drawing loop, reusing one object keeps the young generation quiet.
 >
 > **Common wrong answer:** "Setting a variable to `null` frees the memory." It only removes one reference; the object is freed later, if nothing else references it.
 >
@@ -115,6 +156,28 @@ tags: [interview, front-end-interview, javascript]
 > - Sending data to a Worker: `postMessage` clones the same way; pass `{ transfer: [buffer] }` to move large `ArrayBuffer`s instead of copying.
 > - Immutable updates in React or Redux: you usually don't deep-clone at all. Copy only the path you change (spread or Immer).
 >
+> **Example:**
+>
+> ```js
+> // Undo for a report editor: snapshot the draft before each change
+> const history = [];
+> function edit(draft, change) {
+>   history.push(structuredClone(draft));   // Dates and Sets survive the copy
+>   Object.assign(draft, change);
+> }
+> function undo(draft) {
+>   if (history.length) Object.assign(draft, history.pop());
+> }
+>
+> const draft = { title: 'v1', dueAt: new Date('2026-12-20'), tags: new Set(['finance']) };
+> edit(draft, { title: 'v2' });
+> undo(draft);
+> draft.title;                  // → 'v1'
+> draft.dueAt instanceof Date;  // → true (a JSON copy would have given a string)
+> ```
+>
+> A JSON-based snapshot would turn `dueAt` into a string and `tags` into `{}` after the first undo.
+>
 > **Common wrong answer:** "JSON stringify is the standard way to deep clone." It silently corrupts Dates, Maps and `undefined`.
 >
 > **Follow-ups:** "Is `structuredClone` a shallow or deep copy?" → deep.
@@ -148,6 +211,27 @@ tags: [interview, front-end-interview, javascript]
 > In practice, cycles appear in big codebases through barrel files (`index.ts` re-exporting everything) and models that import each other. In CommonJS, the same cycle doesn't throw. You get a partially filled `module.exports` (often `{}`), which leads to confusing `undefined is not a function` errors.
 >
 > Detect cycles with `madge --circular`, `dependency-cruiser` or ESLint `import/no-cycle`. In Nx monorepos, module-boundary rules prevent cycles between libraries.
+>
+> **Example:**
+>
+> ```js
+> // api.js
+> import { getToken } from './auth.js';
+> export const API_URL = 'https://api.example.com';
+> export const get = (path) => fetch(API_URL + path, { headers: { Authorization: getToken() } });
+>
+> // auth.js
+> import { API_URL } from './api.js';
+> const REFRESH_URL = `${API_URL}/auth/refresh`;   // ✗ read while api.js is still waiting on auth.js
+> // ReferenceError: Cannot access 'API_URL' before initialization
+> export const getToken = () => localStorage.getItem('token');
+>
+> // ✓ Fix 1: read it lazily
+> export const refreshUrl = () => `${API_URL}/auth/refresh`;
+> // ✓ Fix 2: move API_URL into config.js, which imports nothing
+> ```
+>
+> Entry imports `api.js` → it needs `auth.js` → `auth.js` runs first and reads `API_URL` before `api.js` has set it.
 >
 > **Common wrong answer:** "ESM doesn't allow circular imports." It allows them; you just can't read an uninitialized binding.
 >

@@ -55,6 +55,27 @@ tags: [interview, front-end-interview, pwa]
 >
 > Notes: the browser checks for an updated `sw.js` on navigation (and at least every 24 hours), bypassing the HTTP cache for the script by default, but still serve `sw.js` with `no-cache`. A refresh doesn't activate a waiting worker if the same tab stays open; all controlled tabs must close (or you call `skipWaiting`).
 >
+> **Example:**
+>
+> Real support ticket: "We deployed at 10:00, but couriers still have the old app at 15:00."
+>
+> ```text
+> 10:00  deploy v43 (sw.js changed, precache list changed)
+> 10:05  courier's tab (open since 08:00) navigates → browser fetches /sw.js → v43 installs
+>        DevTools → Application → Service Workers:  #43 "waiting to activate"
+>        the page keeps running v42 code from the shell-v42 cache   ← by design
+> 18:30  courier closes the app → reopens → v43 activates, shell-v42 deleted
+> ```
+>
+> ```nginx
+> # make sure the browser always sees the newest sw.js
+> location = /sw.js {
+>   add_header Cache-Control "no-cache";
+> }
+> ```
+>
+> Expected behavior, not a bug: the new worker waits until no tab uses the old one. If you need the update sooner, show a "reload to update" prompt (see the Senior question on shipping updates) instead of calling `skipWaiting()` silently.
+>
 > **Common wrong answer:** "Deploying a new `sw.js` updates users immediately."
 >
 > **Learn it:** _No vault lesson yet._
@@ -96,6 +117,24 @@ tags: [interview, front-end-interview, pwa]
 >
 > Others: *cache-only* (precached shell) and *network-only* (payments, auth, POST requests; the Cache API only stores GET). Decide per route, not one strategy for the whole app.
 >
+> **Example:**
+>
+> A real per-route plan for a shop or courier PWA:
+>
+> ```text
+> Request                           Strategy                 Why
+> /assets/*.[hash].js|css           cache-first              URL changes every build, never stale
+> /fonts/vazirmatn-400.woff2        cache-first              never changes
+> navigations (/, /orders/…)        network-first, 3 s       new deploys show up; offline → cached shell
+> GET /api/orders/today             network-first, 3 s       must be fresh, but must work offline
+> GET /api/categories               stale-while-revalidate   fine if an hour old, instant from cache
+> /avatars/*                        stale-while-revalidate   cosmetic
+> POST /api/*, /api/payment/*       network-only             Cache API stores GET only; payments must be live
+> GET /api/me                       network-only             personal data, don't leave it in a shared cache
+> ```
+>
+> Real bug this prevents: network-first *without* a timeout on "lie-fi" (one bar of signal) leaves the courier staring at a spinner for 30+ seconds before the cache fallback kicks in.
+>
 > **Common wrong answer:** Cache-first for `index.html`. Users never see the new deploy.
 >
 > **Learn it:** [[Caching Patterns]] · [[Caching TTL and Invalidation]]
@@ -132,6 +171,37 @@ tags: [interview, front-end-interview, pwa]
 > ```
 >
 > On the page side, `workbox-window` helps you detect a waiting worker and show an "update available" prompt. In Vite projects, `vite-plugin-pwa` wraps Workbox.
+>
+> **Example:**
+>
+> Real setup in a Vite + React app with `vite-plugin-pwa` (it wraps Workbox):
+>
+> ```ts
+> // vite.config.ts
+> import { VitePWA } from 'vite-plugin-pwa'
+> export default defineConfig({
+>   plugins: [react(), VitePWA({
+>     strategies: 'injectManifest',          // we write src/sw.ts, Workbox injects the precache list
+>     srcDir: 'src', filename: 'sw.ts',
+>     registerType: 'prompt',                // let the user choose when to update
+>     manifest: { name: 'Courier', short_name: 'Courier', theme_color: '#0f6b8f',
+>                 icons: [{ src: '/icons/512.png', sizes: '512x512', type: 'image/png' }] },
+>     injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'] },
+>   })],
+> })
+> ```
+>
+> ```tsx
+> // UpdateToast.tsx
+> import { useRegisterSW } from 'virtual:pwa-register/react'
+> export function UpdateToast() {
+>   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW()
+>   return needRefresh ? <Toast action="Reload" onAction={() => updateServiceWorker(true)}>
+>     New version available</Toast> : null
+> }
+> ```
+>
+> Expected: `vite build` prints something like `PWA mode injectManifest · precache 34 entries`, and after the next deploy the toast appears in open tabs.
 >
 > **Learn it:** [[Caching Patterns]]
 

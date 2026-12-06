@@ -99,6 +99,37 @@ tags: [interview, front-end-interview, react]
 >
 > The "latest ref" pattern (`const latest = useRef(cb); latest.current = cb;`) is the older way to do the same thing. Update the ref in an effect, not during render, to stay within the rules. `useEffectEvent` became stable in React 19.2. Check the version the codebase uses.
 >
+> **Example:**
+>
+> ```tsx
+> // OTP screen: "Resend code in 60s"
+> // ❌ Bug
+> function ResendTimer() {
+>   const [secondsLeft, setSecondsLeft] = useState(60);
+>   useEffect(() => {
+>     const id = setInterval(() => setSecondsLeft(secondsLeft - 1), 1000);
+>     return () => clearInterval(id);
+>   }, []);                                   // callback closed over secondsLeft = 60
+>   return <p>Resend code in {secondsLeft}s</p>;
+> }
+> // Screen: 60 → 59 → 59 → 59 … (stuck forever)
+>
+> // ✅ Fix
+> function ResendTimer({ onExpire }: { onExpire: () => void }) {
+>   const [secondsLeft, setSecondsLeft] = useState(60);
+>   const expire = useEffectEvent(onExpire);  // always calls the latest onExpire
+>   useEffect(() => {
+>     const id = setInterval(() => setSecondsLeft(s => Math.max(s - 1, 0)), 1000);
+>     return () => clearInterval(id);
+>   }, []);
+>   useEffect(() => { if (secondsLeft === 0) expire(); }, [secondsLeft]);
+>   return secondsLeft > 0 ? <p>Resend code in {secondsLeft}s</p> : <button>Resend</button>;
+> }
+> // Screen: 60 → 59 → 58 … → 0, then the Resend button appears.
+> ```
+>
+> The functional update gets the real current value from React. `useEffectEvent` lets the effect call the newest `onExpire` without listing it as a dependency.
+>
 > **Common wrong answer:** Disabling `exhaustive-deps`. That hides the bug rather than fixing it.
 >
 > **Follow-ups:** "Same bug in an event handler?" → handlers see the latest render's values, but an async handler that awaits sees the values from when it started.
@@ -176,6 +207,29 @@ tags: [interview, front-end-interview, react]
 > Legitimate effects: subscribing to a WebSocket, a `ResizeObserver` or `matchMedia`; integrating a non-React widget (a map, a chart library); syncing to `document.title` or analytics on page view; data fetching when you don't have a framework or query library (with race handling).
 >
 > A useful test: "Would this code still need to run if the user had triggered nothing and only the component rendered?" If not, it belongs in a handler.
+>
+> **Example:**
+>
+> ```tsx
+> // Product listing with filters and a cart summary
+> // ❌ Effects copying derived data into state
+> const [visible, setVisible] = useState<Product[]>([]);
+> useEffect(() => {
+>   setVisible(products.filter(p => p.brand === brand && p.price <= maxPrice));
+> }, [products, brand, maxPrice]);
+>
+> const [total, setTotal] = useState(0);
+> useEffect(() => setTotal(cart.reduce((s, i) => s + i.price * i.qty, 0)), [cart]);
+> // Pick brand "Apple": first render shows the OLD list, then the effect fixes it
+> // → a visible flash of wrong products, and 2 renders per change.
+>
+> // ✅ Compute during render (useMemo only if it's slow)
+> const visible = products.filter(p => p.brand === brand && p.price <= maxPrice);
+> const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+> // Pick brand "Apple": one render, the right list immediately.
+> ```
+>
+> If you can compute it from props and state you already have, it isn't state. Store the inputs (`brand`, `maxPrice`) and derive the output.
 >
 > **Common wrong answer:** Copying a prop into state with an effect "to keep them in sync". The two values drift apart and you get extra renders.
 >

@@ -53,6 +53,28 @@ tags: [interview, front-end-interview, javascript]
 >
 > `bind` can't be overridden by a later `call`, and arrow functions ignore `call`/`bind` for `this`. Classes and ES modules run in strict mode automatically.
 >
+> **Example:**
+>
+> ```js
+> 'use strict';
+> class CheckoutButton {
+>   constructor(cartId) { this.cartId = cartId; }
+>   onClick() { return fetch(`/api/carts/${this.cartId}/checkout`, { method: 'POST' }); }
+>   onClickArrow = () => fetch(`/api/carts/${this.cartId}/checkout`, { method: 'POST' });
+> }
+> const btn = new CheckoutButton(42);
+>
+> el.addEventListener('click', btn.onClick);
+> // ✗ TypeError: Cannot read properties of undefined (reading 'cartId')
+> //   the method was passed without its object, so this isn't btn
+>
+> el.addEventListener('click', btn.onClick.bind(btn));   // ✓ bind
+> el.addEventListener('click', () => btn.onClick());     // ✓ call it as a method
+> el.addEventListener('click', btn.onClickArrow);        // ✓ arrow class field
+> ```
+>
+> Passing `btn.onClick` hands over the function only. `this` is decided when it is called, and the caller is no longer `btn`.
+>
 > **Common wrong answer:** "`this` refers to the function itself" or "to where the function was written". It's decided at the call site (except for arrows).
 >
 > **Follow-ups:** "What's `this` inside a DOM listener declared with `function`?" → the element (`e.currentTarget`).
@@ -87,6 +109,32 @@ tags: [interview, front-end-interview, javascript]
 > `Object.create(proto)` makes an object with a chosen prototype; `Object.create(null)` makes a dictionary with no inherited keys (no `toString`, no `__proto__` surprises).
 >
 > Modifying built-in prototypes (`Array.prototype.myFn = …`) is a classic source of bugs, and it matters a lot for SDKs embedded in other people's pages (Tapsell).
+>
+> **Example:**
+>
+> ```js
+> class ApiError extends Error {
+>   constructor(status, message) {
+>     super(message);
+>     this.name = 'ApiError';
+>     this.status = status;                         // own property
+>   }
+>   get retryable() { return this.status >= 500; }  // on ApiError.prototype
+> }
+> class AuthError extends ApiError {
+>   constructor() { super(401, 'Session expired'); this.name = 'AuthError'; }
+> }
+>
+> const err = new AuthError();
+> err instanceof ApiError;               // → true (walks the chain)
+> err.retryable;                         // → false, found on ApiError.prototype
+> Object.hasOwn(err, 'retryable');       // → false
+> Object.hasOwn(err, 'status');          // → true
+> // err → AuthError.prototype → ApiError.prototype → Error.prototype → Object.prototype → null
+> ApiError(500, 'x');                    // ✗ TypeError: class needs `new`
+> ```
+>
+> `instanceof` and method lookup both just follow the prototype links. Your error handler can check `err instanceof ApiError` for any subclass.
 >
 > **Common wrong answer:** "JS classes work like Java classes." Under the hood it's still prototype delegation; you can change a prototype at runtime and all instances see it.
 >
@@ -125,6 +173,30 @@ tags: [interview, front-end-interview, javascript]
 > `a1` runs synchronously because an async function runs until its first `await`. `a2` was queued before `then`, so it prints first.
 >
 > `setTimeout(fn, 0)` isn't really 0 ms: browsers clamp nested timers to about 4 ms, and the callback waits for every microtask and possibly a render.
+>
+> **Example:**
+>
+> ```js
+> saveBtn.addEventListener('click', () => {
+>   status.textContent = 'Saving…';            // DOM changed, not painted yet
+>   Promise.resolve().then(() => {
+>     exportToCsv(rows);                       // 800 ms of sync work in a microtask
+>     status.textContent = 'Saved';
+>   });
+> });
+> // ✗ The user never sees "Saving…": the browser paints only after the task
+> //   AND every microtask have finished.
+>
+> saveBtn.addEventListener('click', () => {
+>   status.textContent = 'Saving…';
+>   requestAnimationFrame(() => setTimeout(() => {  // run after the next paint
+>     exportToCsv(rows);
+>     status.textContent = 'Saved';
+>   }));
+> });
+> ```
+>
+> Moving work into a promise callback doesn't let the page paint. `requestAnimationFrame` + `setTimeout` runs it after the next frame. Moving the work to a Worker is better still.
 >
 > **Common wrong answer:** "1 4 2 3, because the timer was registered first." Microtasks always run before the next task.
 >
@@ -195,6 +267,22 @@ tags: [interview, front-end-interview, javascript]
 > Interop: ESM can import CJS (you get `module.exports` as the default export). Requiring ESM from CJS used to be impossible; recent Node versions support `require()` of synchronous ESM graphs. Check the version you target.
 >
 > For the browser: `<script type="module">` is deferred by default, runs once even if included twice, and follows CORS rules.
+>
+> **Example:**
+>
+> ```js
+> // Load the heavy chart library only when the user opens the Reports tab
+> reportsTab.addEventListener('click', async () => {
+>   const { renderChart } = await import('./charts.js');   // own chunk, fetched on demand
+>   renderChart(document.querySelector('#chart'), salesData);
+> });
+>
+> // Tree-shaking depends on static ESM imports
+> import { debounce } from 'lodash-es';   // ✓ ships about one function
+> const _ = require('lodash');             // ✗ CommonJS: the whole library ships
+> ```
+>
+> `import()` is where bundlers split code. Prefer `-es` / ESM builds of libraries so unused exports can be dropped.
 >
 > **Common wrong answer:** "They're just different syntax." The loading model (static vs dynamic, live vs copied bindings) is the real difference.
 >

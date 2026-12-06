@@ -63,6 +63,23 @@ tags: [interview, front-end-interview, live-coding]
 > - Use `Object.create(null)` or a `Map` when keys come from user data.
 > - TypeScript: constrain `K extends PropertyKey` so it can be an object key.
 >
+> **Example:** status columns on a dashboard
+>
+> ```ts
+> // Courier dashboard: one column per order status, with a count in each header
+> const orders = [
+>   { id: "A12", status: "pending", total: 120_000 },
+>   { id: "B07", status: "delivered", total: 80_000 },
+>   { id: "C33", status: "pending", total: 45_000 },
+> ];
+> const columns = groupBy(orders, o => o.status);
+> // { pending: [A12, C33], delivered: [B07] }
+> Object.entries(columns).map(([status, list]) => `${status} (${list.length})`);
+> // ["pending (2)", "delivered (1)"]
+> ```
+>
+> The slow version people write under pressure is `statuses.map(s => orders.filter(o => o.status === s))`. That's O(n·k) and runs again on every render. Group once, inside `useMemo(() => groupBy(orders, …), [orders])`.
+>
 > **Follow-ups:** "Count instead of group?" → same loop, `out[k] = (out[k] ?? 0) + 1`.
 >
 > **Learn it:** [[JavaScript Collections and Immutability]]
@@ -107,6 +124,19 @@ tags: [interview, front-end-interview, live-coding]
 > - `out.push(...bigArray)` can hit the argument limit for huge arrays; a loop of pushes is safer.
 > - Add a `depth` parameter to match `flat(depth)`: recurse only while `depth > 0`.
 > - `flat` skips holes in sparse arrays (`[1, , 3].flat()` → `[1, 3]`).
+>
+> **Example:** category filter tree → query string
+>
+> ```ts
+> // The filter sidebar sends back the selected categories as a tree
+> const selected = ["engine", ["oil", ["5w30", "10w40"]], ["brakes", ["pads"]]];
+> const ids = flatten(selected);
+> // ["engine", "oil", "5w30", "10w40", "brakes", "pads"]
+> fetch(`/api/products?cat=${ids.join(",")}`);
+> // GET /api/products?cat=engine,oil,5w30,10w40,brakes,pads
+> ```
+>
+> Depth-first order is kept, so the query string matches the order of the tree. Use the iterative version if a CMS can produce trees thousands of levels deep.
 >
 > **Follow-ups:** "Flatten a nested object into dot paths (`{a:{b:1}}` → `{'a.b':1}`)?" → same recursion, carrying a key prefix; it's common for form errors and i18n keys.
 >

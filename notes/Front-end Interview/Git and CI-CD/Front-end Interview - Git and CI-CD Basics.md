@@ -48,6 +48,32 @@ tags: [interview, front-end-interview, git-and-ci-cd]
 >
 > Teams often combine the two: rebase locally to tidy up, then **squash-merge** PRs into main so there's one commit per PR. `git rebase -i` lets you reorder, squash and reword commits before review, but it's interactive, so not for scripted environments. `git pull --rebase` avoids pointless merge commits when updating.
 >
+> **Example: a real rebase with a conflict, start to finish**
+>
+> ```bash
+> $ git switch feat/coupon && git fetch origin
+> $ git rebase origin/main
+> Auto-merging src/cart/CartDrawer.tsx
+> CONFLICT (content): Merge conflict in src/cart/CartDrawer.tsx
+> error: could not apply 9b7e4d2... feat(cart): add coupon field
+> hint: Resolve all conflicts manually, mark them as resolved with
+> hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+>
+> # fix the <<<<<<< ======= >>>>>>> markers in the editor, then
+> $ git add src/cart/CartDrawer.tsx && git rebase --continue
+> Successfully rebased and updated refs/heads/feat/coupon.
+>
+> $ git push
+>  ! [rejected]        feat/coupon -> feat/coupon (non-fast-forward)
+> $ git push --force-with-lease
+>  + 1a2b3c4...5d6e7f8 feat/coupon -> feat/coupon (forced update)
+>
+> # if a teammate had pushed to the branch meanwhile:
+>  ! [rejected]        feat/coupon -> feat/coupon (stale info)
+> ```
+>
+> A normal push is rejected after a rebase because the commits have new hashes. `--force-with-lease` refuses (`stale info`) if the remote has commits you haven't seen, so you don't wipe out someone else's work.
+>
 > **Common wrong answer:** "Rebase is dangerous, never use it." It's safe on branches only you work on. The danger is rewriting history others have already pulled.
 >
 > **Follow-ups:** "`--force` vs `--force-with-lease`?" → The lease version fails if the remote moved since you last fetched, so you don't wipe out a teammate's push.
@@ -71,6 +97,27 @@ tags: [interview, front-end-interview, git-and-ci-cd]
 >         \  /      \  /
 >          f1        f2      (1–2 day feature branches, squash-merged)
 > ```
+>
+> **Example: one week of trunk-based work, including a hotfix**
+>
+> ```bash
+> $ git log --oneline -4 main
+> a1c3f9e feat(checkout): coupon field behind flag (#412)
+> 7d2e8b1 fix(cart): keep quantity when an item is re-added (#409)
+> c40f6aa chore(deps): bump next to 15.3.2 (#407)
+> e9b1d70 feat(search): recent searches (#401)        # one squashed commit per PR
+>
+> # Production (tag v2.4.0) has a price-rounding bug, main has unreleased work:
+> $ git switch -c hotfix/price-rounding v2.4.0
+> $ git commit -am "fix(price): round to whole rials"
+> $ git tag v2.4.1 && git push origin hotfix/price-rounding v2.4.1  # tag triggers deploy
+> $ git switch main && git cherry-pick hotfix/price-rounding        # keep main fixed too
+>
+> // The coupon UI is merged but switched off in production:
+> {flags.isEnabled("checkout-coupon") && <CouponField />}
+> ```
+>
+> Say it like this in the interview: "We merged to main daily, kept unfinished work behind flags, and hotfixed from the release tag so we didn't ship half-finished main."
 >
 > **Common wrong answer:** Describing GitFlow as "the standard" for a web app that deploys several times a day.
 >

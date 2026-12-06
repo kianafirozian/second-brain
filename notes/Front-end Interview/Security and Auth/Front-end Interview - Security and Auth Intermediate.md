@@ -41,6 +41,33 @@ tags: [interview, front-end-interview, security-and-auth]
 >
 > Rules: never put secrets or personal data in the payload; keep access tokens short-lived (minutes); the server validates `exp`, `aud`, `iss` and the algorithm (reject `alg: none`, pin the expected algorithm); the client may *decode* the payload for UI (showing the user's name), but must never use it for authorization.
 >
+> **Example: a real Keycloak access token, and verifying it on the API**
+>
+> ```ts
+> // Decoded payload of a Keycloak access token (readable by anyone):
+> // { "exp": 1796548200, "iss": "https://auth.example.ir/realms/shop",
+> //   "aud": "orders-api", "sub": "f3c1…", "azp": "web",
+> //   "realm_access": { "roles": ["customer"] },
+> //   "preferred_username": "sara", "email": "sara@example.ir" }
+>
+> // ✗ Bug: the API trusts the payload without checking the signature
+> const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+> if (claims.realm_access.roles.includes("admin")) deleteOrder(id); // forgeable
+>
+> // ✓ Fix: verify signature, issuer, audience and algorithm (jose)
+> import { createRemoteJWKSet, jwtVerify } from "jose";
+> const JWKS = createRemoteJWKSet(
+>   new URL("https://auth.example.ir/realms/shop/protocol/openid-connect/certs"));
+> const { payload } = await jwtVerify(token, JWKS, {
+>   issuer: "https://auth.example.ir/realms/shop",
+>   audience: "orders-api",           // needs an audience mapper in Keycloak
+>   algorithms: ["RS256"],
+> });
+> // Edited payload → throws JWSSignatureVerificationFailed → respond 401
+> ```
+>
+> Anyone can change `"customer"` to `"admin"` and re-encode it. Only `jwtVerify` against Keycloak's public keys makes the claims trustworthy. The frontend may decode the token to show the user's name, never to decide access.
+>
 > **Common wrong answer:** "JWTs are encrypted, so it's fine to put data in them." That's JWS. Encryption is a different format, JWE.
 >
 > **Follow-ups:** "How do you revoke a JWT?" → You can't directly. Use short expiry plus refresh-token revocation, or a denylist checked on sensitive calls.
@@ -75,6 +102,36 @@ tags: [interview, front-end-interview, security-and-auth]
 >
 > Extras: refresh proactively shortly before `exp`, coordinate across tabs (`BroadcastChannel` or the Web Locks API) so two tabs don't both rotate the token, and with axios use one interceptor with the same single-flight pattern.
 >
+> **Example: the same fix as an axios interceptor, and what the Network tab shows**
+>
+> ```ts
+> let refreshing: Promise<string> | null = null;
+>
+> api.interceptors.response.use(undefined, async (error) => {
+>   const original = error.config;
+>   if (error.response?.status !== 401 || original._retry) throw error;
+>   original._retry = true;
+>
+>   refreshing ??= axios
+>     .post("/auth/refresh", null, { withCredentials: true })
+>     .then((r) => r.data.accessToken as string)
+>     .finally(() => { refreshing = null; });
+>
+>   try {
+>     const token = await refreshing;               // every 401 waits here
+>     original.headers.Authorization = `Bearer ${token}`;
+>     return api(original);                         // retry once
+>   } catch (e) { logout(); throw e; }
+> });
+>
+> // Dashboard loads 6 widgets with an expired token:
+> //  before: 6× 401 → 6× POST /auth/refresh → 1× 200, 5× 400 invalid_grant
+> //          (rotated token reused) → user logged out
+> //  after:  6× 401 → 1× POST /auth/refresh 200 → 6× retries 200
+> ```
+>
+> The `??=` line is the whole trick: only the first failing request creates the refresh promise. The `_retry` flag stops an endless loop when the new token is rejected too.
+>
 > **Common wrong answer:** Retrying forever, or refreshing once per failing request.
 >
 > **Follow-ups:** "And across browser tabs?" → Use a lock (`navigator.locks.request('refresh', …)`) or let one leader tab refresh and broadcast the new token.
@@ -101,6 +158,32 @@ tags: [interview, front-end-interview, security-and-auth]
 > ```
 >
 > Validation vs sanitization: **validation** rejects bad input. **Sanitization** cleans input you have to accept (rich text through DOMPurify). Prefer validate-and-reject, and sanitize only where rich input is a real requirement. Normalize Persian and Arabic digits and characters (`ی`/`ي`, `ک`/`ك`) before validating.
+>
+> **Example: a cart API that trusted the client (bug and fix)**
+>
+> ```ts
+> // ✗ Bug: the form checks qty >= 1, the route handler doesn't
+> export async function POST(req: Request) {
+>   const { productId, qty, price } = await req.json();
+>   return Response.json(await addLine(productId, qty, price)); // trusts client price
+> }
+> // curl -X POST https://shop.example.ir/api/cart -H 'content-type: application/json' \
+> //   -d '{"productId":12,"qty":-5,"price":1}'
+> // → 200 {"total":-5}   negative line total, client-chosen price
+>
+> // ✓ Fix: same schema on the server; price comes from the database
+> const AddLine = z.object({ productId: z.number().int().positive(),
+>                            qty: z.number().int().min(1).max(20) });
+> export async function POST(req: Request) {
+>   const r = AddLine.safeParse(await req.json());
+>   if (!r.success) return Response.json(r.error.flatten(), { status: 400 });
+>   const product = await db.product.findUniqueOrThrow({ where: { id: r.data.productId } });
+>   return Response.json(await addLine(product.id, r.data.qty, product.price));
+> }
+> // → 400 {"formErrors":[],"fieldErrors":{"qty":["Number must be greater than or equal to 1"]}}
+> ```
+>
+> `z.object` drops unknown keys such as `price`, and the server looks up the real price. Never accept prices, totals or roles from the client. (The error text shown is Zod 3's wording.)
 >
 > **Common wrong answer:** "We validate in the form, so the API is safe."
 >

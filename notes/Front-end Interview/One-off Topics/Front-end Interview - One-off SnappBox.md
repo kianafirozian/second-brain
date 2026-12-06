@@ -37,6 +37,26 @@ tags: [interview, front-end-interview, flashcards, snappbox]
 >> - Router, reactive forms, `HttpClient` with interceptors (good for auth tokens).
 >>
 >> **React comparison:** DI vs context/props, RxJS vs hooks + query libraries, template syntax vs JSX.
+>>
+>> **Example:** a modern Angular component
+>>
+>> ```ts
+>> @Component({
+>>   selector: "app-order-list",
+>>   changeDetection: ChangeDetectionStrategy.OnPush,
+>>   template: `
+>>     @for (o of orders(); track o.id) { <p>{{ o.id }} · {{ o.status }}</p> }
+>>     @empty { <p>No orders yet</p> }
+>>     <p>Pending: {{ pending() }}</p>`,
+>> })
+>> export class OrderListComponent {
+>>   private api = inject(OrdersApi);                              // DI, not props
+>>   orders = toSignal(this.api.list$(), { initialValue: [] });    // RxJS → signal
+>>   pending = computed(() => this.orders().filter((o) => o.status === "pending").length);
+>> }
+>> ```
+>>
+>> The service is injected instead of passed down, the HTTP observable becomes a signal, and `computed` acts like a memo with no dependency array. The component is standalone, which is the default in recent versions.
 
 > [!question] Card 2 · Angular → React · expert #level/senior
 > **How do you migrate a large Angular app to React (SnappBox names this explicitly)?**
@@ -51,6 +71,25 @@ tags: [interview, front-end-interview, flashcards, snappbox]
 >> 6. **Finish:** delete Angular code as you go, and track the % of routes migrated.
 >>
 >> **Risks to name:** two runtimes shipped together (bundle size), duplicated components drifting apart, and a team skills gap. Plan training and pairing.
+>>
+>> **Example:** React inside an Angular screen
+>>
+>> ```ts
+>> // Angular wrapper that hosts a migrated React widget
+>> @Component({ selector: "app-react-cart", template: `<div #host></div>` })
+>> export class ReactCartComponent implements AfterViewInit, OnChanges, OnDestroy {
+>>   @ViewChild("host") host!: ElementRef<HTMLDivElement>;
+>>   @Input() userId!: string;
+>>   private root?: Root;
+>>   ngAfterViewInit() { this.root = createRoot(this.host.nativeElement); this.render(); }
+>>   ngOnChanges() { this.render(); }               // Angular input → React prop
+>>   ngOnDestroy() { this.root?.unmount(); }        // no leaked React tree
+>>   private render() { this.root?.render(createElement(Cart, { userId: this.userId })); }
+>> }
+>> // Any Angular template: <app-react-cart [userId]="user.id" />
+>> ```
+>>
+>> The rest of the Angular app doesn't know the cart is React. Move screens one at a time like this, and delete the wrapper once the parent screen is migrated too.
 
 > [!question] Card 3 · AI-assisted dev · medium #level/mid
 > **How do you validate AI-generated code before merging it?**
@@ -62,6 +101,23 @@ tags: [interview, front-end-interview, flashcards, snappbox]
 >> - **Tests:** ask for tests, then check that they really test the behavior and don't just mirror the implementation.
 >> - **CI:** typecheck, lint and tests must pass. Don't merge code you can't explain.
 >> - Where it helps: boilerplate, tests, migrations, codemods, exploring an unfamiliar codebase, first drafts of docs.
+>>
+>> **Example:** a real AI-generated bug
+>>
+>> ```tsx
+>> // AI suggestion: looks right, written for TanStack Query v4
+>> const { data } = useQuery({
+>>   queryKey: ["cart"], queryFn: getCart,
+>>   onSuccess: (cart) => setBadge(cart.items.length), // removed in v5
+>> });
+>> // Our app uses v5: TypeScript flags it, and in plain JS it silently never runs.
+>>
+>> // Fix: derive the value instead of syncing it in a callback
+>> const { data: cart } = useQuery({ queryKey: ["cart"], queryFn: getCart });
+>> const badge = cart?.items.length ?? 0;
+>> ```
+>>
+>> This is a typical AI mistake: an API from an older version. Check `package.json` versions, let typecheck and tests run, and only merge code you can explain line by line.
 
 > [!question] Card 4 · LLM features · hard #level/senior
 > **How do you add an LLM feature to a web app?**
@@ -77,6 +133,25 @@ tags: [interview, front-end-interview, flashcards, snappbox]
 >> - **Structured output:** ask for JSON and validate it with a schema (e.g. Zod), with retry and fallback.
 >> - **UX states:** thinking, partial, done, error and rate-limited. Show where the content came from.
 >> - **Safety:** prompt injection when user or web content reaches tools, logging without personal data, cost and rate limits per user.
+>>
+>> **Example:** server route that streams an LLM
+>>
+>> ```ts
+>> // app/api/summarize/route.ts: the API key never leaves the server
+>> export async function POST(req: Request) {
+>>   const { report } = await req.json();
+>>   if (report.length > 20_000) return new Response("Too long", { status: 413 });
+>>   const upstream = await fetch(process.env.LLM_URL!, {
+>>     method: "POST",
+>>     headers: { authorization: `Bearer ${process.env.LLM_API_KEY}`, "content-type": "application/json" },
+>>     body: JSON.stringify({ stream: true, messages: [{ role: "user", content: `Summarize this car inspection:\n${report}` }] }),
+>>     signal: req.signal,               // user clicks Stop → upstream call is cancelled too
+>>   });
+>>   return new Response(upstream.body, { headers: { "content-type": "text/event-stream" } });
+>> }
+>> ```
+>>
+>> The server holds the key, limits input size (which caps cost), streams the provider's response straight through, and passes cancellation down. The client reads `res.body` and appends tokens as they arrive.
 
 > [!question] Card 5 · Agents & MCP · expert #level/senior
 > **What are tool calling and the Model Context Protocol?**
@@ -85,6 +160,22 @@ tags: [interview, front-end-interview, flashcards, snappbox]
 >> - **Tool calling:** you describe tools (name, description, JSON schema of the arguments). The model replies with a structured *tool call*. Your code runs it and sends the result back, and this loops until the model gives a final answer. That loop is an **agent**.
 >> - **MCP (Model Context Protocol):** an open protocol that standardizes how applications expose **tools**, **resources** (readable data) and **prompts** to AI clients. You write an MCP *server* once, and any MCP-capable *client* (IDEs, chat apps, coding agents) can use it.
 >> - **Frontend angle:** UIs for streaming tool calls and their results, confirmation steps before destructive tool calls, and showing the user what the agent did.
+>>
+>> **Example:** one tool call, end to end
+>>
+>> ```js
+>> // 1. Describe a tool (JSON Schema for its arguments)
+>> const tools = [{ name: "get_order_status", description: "Delivery status of an order",
+>>   input_schema: { type: "object", properties: { orderId: { type: "string" } }, required: ["orderId"] } }];
+>> // 2. User: "Where is my order A12?"
+>> //    Model → { type: "tool_use", name: "get_order_status", input: { orderId: "A12" } }
+>> // 3. Your code calls the orders API and sends back:
+>> //    { type: "tool_result", content: '{"status":"out for delivery","eta":"14:20"}' }
+>> // 4. Model → "Your order A12 is out for delivery and should arrive around 14:20."
+>> // MCP: put get_order_status in an MCP server once; any MCP client can then use it.
+>> ```
+>>
+>> The model never calls your API directly. Your code decides whether and how to run each tool call, which is where you add auth checks and confirmation steps for risky actions.
 
 ## Related
 

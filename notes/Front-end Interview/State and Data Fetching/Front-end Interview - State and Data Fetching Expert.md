@@ -133,6 +133,36 @@ tags: [interview, front-end-interview, state-and-data-fetching]
 >
 > Rules: `getSnapshot` must return the same reference when nothing changed (returning a fresh object each time causes an infinite loop), and you pass a server snapshot for SSR. The trade-off: store updates can't be part of a transition; they render synchronously. React state and context don't tear because React owns them.
 >
+> **Example:**
+>
+> ```tsx
+> // Real store: cart in localStorage, read by the header badge and the checkout total
+> const listeners = new Set<() => void>();
+> const cartStore = {
+>   get: () => localStorage.getItem("cart") ?? "[]",   // string snapshot: stable until it changes
+>   add(item: CartItem) {
+>     const next = [...JSON.parse(cartStore.get()), item];
+>     localStorage.setItem("cart", JSON.stringify(next));
+>     listeners.forEach(l => l());
+>   },
+>   subscribe(l: () => void) {
+>     listeners.add(l);
+>     window.addEventListener("storage", l);           // other tabs too
+>     return () => { listeners.delete(l); window.removeEventListener("storage", l); };
+>   },
+> };
+> function useCartCount() {
+>   const raw = useSyncExternalStore(cartStore.subscribe, cartStore.get, () => "[]");
+>   return JSON.parse(raw).length;
+> }
+> // ❌ Reading localStorage directly in render: during a slow transition, the header
+> //    rendered before an add shows 2 items and the checkout rendered after shows 3.
+> // ✅ With useSyncExternalStore: both show 3 in the same commit, and an add in
+> //    another tab updates this tab too.
+> ```
+>
+> `getSnapshot` must return the same value while nothing changed (here a string, not a freshly parsed array), or React re-renders forever.
+>
 > **Common wrong answer:** Subscribing to a store with `useEffect` + `useState`. It works in simple cases but can tear and misses updates between render and effect.
 >
 > **Learn it:** [[React Transitions and Deferred Values]]

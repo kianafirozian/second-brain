@@ -54,6 +54,29 @@ tags: [interview, front-end-interview, architecture]
 > | Ownership | needs CODEOWNERS and boundaries | natural |
 > | Dependency versions | one policy | drift |
 >
+> **Example: one API change, one PR**
+>
+> ```bash
+> $ git show --stat HEAD
+> commit 5e0c2d1 (HEAD -> main)
+>     feat(api)!: Order.courierName → Order.courier { name, phone } (#518)
+>
+>  packages/api-client/src/orders.ts                    | 14 ++++----
+>  apps/customer-web/src/features/tracking/Courier.tsx  |  6 ++--
+>  apps/admin/src/pages/orders/OrderRow.tsx             |  4 +--
+>  3 files changed, 13 insertions(+), 11 deletions(-)
+>
+> # CI type-checks all three together, so nothing ships half-migrated.
+>
+> # The same change in a polyrepo:
+> #  1. PR + release @snappbox/api-client 3.0.0
+> #  2. PR in customer-web: bump to 3.0.0, fix Courier.tsx
+> #  3. PR in admin: bump to 3.0.0, fix OrderRow.tsx
+> #  …and admin stays broken against the new API until step 3 merges.
+> ```
+>
+> This is the argument to make in an interview: the monorepo turns a three-repo release chain into one atomic, type-checked commit. The price is the Nx/Turbo caching needed to keep CI fast.
+>
 > **Common wrong answer:** "Monorepo means monolith." A monorepo can hold independently deployed apps. It's about where the code lives, not how it's deployed.
 >
 > **Follow-ups:** "What tooling does a monorepo need?" → A workspace package manager (pnpm or npm workspaces), a task runner with caching (Nx or Turborepo) and CODEOWNERS.

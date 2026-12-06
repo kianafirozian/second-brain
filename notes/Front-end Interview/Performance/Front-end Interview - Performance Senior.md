@@ -58,6 +58,31 @@ tags: [interview, front-end-interview, performance]
 >
 > Other fixes: virtualize big lists, memoize expensive subtrees (or let React Compiler do it), avoid layout thrashing, debounce handlers that hit the network, move parsing/sorting to a Web Worker, reduce hydration cost (fewer client components), and audit third-party scripts that run during interactions.
 >
+> **Example:**
+>
+> Real case: "Add to cart" on a listing with 1,200 product cards has a p75 INP of 380 ms on mid-range Android.
+>
+> ```tsx
+> // ❌ every card subscribes to the whole Zustand store
+> function ProductCard({ product }) {
+>   const { cart, addToCart } = useCartStore()          // no selector → re-renders on ANY change
+>   const inCart = cart.items.some(i => i.id === product.id)
+>   // ...
+> }
+> // one click → 1,200 cards re-render → ~300 ms of processing time
+>
+> // ✅ subscribe to the smallest slice each card needs
+> function ProductCard({ product }) {
+>   const inCart = useCartStore(s => s.items.some(i => i.id === product.id))  // boolean
+>   const addToCart = useCartStore(s => s.addToCart)
+>   // ...
+> }
+> // and move analytics out of the click's critical path
+> const onAdd = () => { addToCart(product); setTimeout(() => track('add_to_cart', { id: product.id })) }
+> ```
+>
+> Expected: only the clicked card and the header badge re-render, and INP drops to about 90 ms. The React DevTools Profiler ("Highlight updates") makes the before/after obvious. (Timings illustrative.)
+>
 > **Common wrong answer:** "Use `useMemo` everywhere." Measure first; the slow part is often outside React.
 >
 > **Learn it:** [[JavaScript Event Loop]] · [[React Transitions and Deferred Values]]
@@ -99,6 +124,28 @@ tags: [interview, front-end-interview, performance]
 >
 > Trade-offs: Ctrl+F can't find off-screen rows, screen readers see only part of the list (set `aria-rowcount`/`aria-setsize`), and scroll restoration needs care. Lighter alternatives first: pagination, "load more", or CSS `content-visibility: auto` with `contain-intrinsic-size`, which skips rendering off-screen content while keeping it in the DOM.
 >
+> **Example:**
+>
+> Real decision on an order-history page with 400 orders, where full virtualization was overkill:
+>
+> ```css
+> /* browser skips layout/paint for off-screen cards, but they stay in the DOM */
+> .order-card {
+>   content-visibility: auto;
+>   contain-intrinsic-size: auto 120px;   /* estimated height until it's rendered once */
+> }
+> ```
+>
+> ```text
+>                        full render   content-visibility   virtualized (TanStack)
+> initial render          ~900 ms        ~150 ms             ~60 ms
+> Ctrl+F finds order      yes            yes                 no (rows not in DOM)
+> screen reader count     400            400                 needs aria-rowcount
+> effort                  none           2 CSS lines          new component + tests
+> ```
+>
+> Pick the cheapest option that meets the budget: `content-visibility` here, a virtualizer for the 10,000-row admin table. (Timings illustrative; measure your own.)
+>
 > **Learn it:** _No vault lesson yet._
 
 ### Q8 · hard · What HTTP caching setup do you use for a frontend? #level/senior
@@ -126,6 +173,26 @@ tags: [interview, front-end-interview, performance]
 > ```
 >
 > Details that show seniority: `no-cache` ≠ `no-store`; `Vary` (e.g. `Accept-Encoding`, `Accept-Language`) splits cache entries; keep old hashed assets available after a deploy so users on the old HTML don't 404 on lazy chunks; compress with Brotli; and a service worker is a separate cache layer with its own rules.
+>
+> **Example:**
+>
+> Real outage: right after a deploy, users get a white screen with `ChunkLoadError` in Sentry.
+>
+> ```bash
+> $ curl -sI https://shop.ir/ | grep -i cache-control
+> cache-control: public, max-age=3600          # ❌ CDN serves the OLD index.html for up to an hour
+> $ curl -sI https://shop.ir/assets/Checkout-91ab.js
+> HTTP/2 404                                   # ❌ old chunk deleted by the deploy
+> # old HTML → asks for Checkout-91ab.js → 404 → ChunkLoadError
+>
+> # ✅ after the fix
+> $ curl -sI https://shop.ir/ | grep -i cache-control
+> cache-control: no-cache                      # revalidates every time (304 if unchanged)
+> $ curl -sI https://shop.ir/assets/index-3f9a1c.js | grep -i cache-control
+> cache-control: public, max-age=31536000, immutable
+> ```
+>
+> The fix has two parts: HTML is `no-cache`, and the deploy keeps the previous release's `/assets/` files for a few days so tabs that are already open can still load their lazy chunks.
 >
 > **Common wrong answer:** Caching `index.html` for a long time. Users get stuck on the old app.
 >
@@ -163,6 +230,33 @@ tags: [interview, front-end-interview, performance]
 > ```
 >
 > Tools: `rollup-plugin-visualizer`/`vite-bundle-visualizer`, `@next/bundle-analyzer`, `source-map-explorer`; `size-limit` in CI to stop regressions (Tapsell's "bundle-size budgets").
+>
+> **Example:**
+>
+> Real monorepo case (Nx/Turborepo): a shared internal package that can't be tree-shaken.
+>
+> ```jsonc
+> // ❌ packages/utils/package.json
+> { "name": "@shop/utils", "main": "dist/index.cjs" }      // CommonJS only
+> // apps/web: import { formatToman } from '@shop/utils'
+> // → all 40 helpers + dayjs land in the checkout bundle (+38 kB gzip)
+>
+> // ✅ ship ESM and declare it side-effect free
+> {
+>   "name": "@shop/utils",
+>   "type": "module",
+>   "sideEffects": false,
+>   "exports": { ".": { "import": "./dist/index.js", "require": "./dist/index.cjs" } }
+> }
+> ```
+>
+> ```ts
+> // the other trap: top-level work in a module marks it as "used"
+> export const tracker = initTracker(window.dataLayer)   // ❌ runs on import, can't be dropped
+> export const getTracker = () => initTracker(window.dataLayer)  // ✅ lazy, droppable
+> ```
+>
+> Expected: after the fix the bundle visualizer shows only `formatToman` (well under 1 kB) from `@shop/utils` in the checkout chunk. Only mark `sideEffects: false` if it's true. A package that imports CSS or polyfills must list those files.
 >
 > **Common wrong answer:** "Tree shaking is automatic, so bundle size takes care of itself."
 >

@@ -47,6 +47,31 @@ tags: [interview, front-end-interview, architecture]
 >
 > How to choose: Nx for big organizations that want guardrails (generators, enforced boundaries) and support for many languages. Turborepo for a JS-only repo that wants something minimal. Either one with remote caching (Nx Cloud, Vercel, or self-hosted) cuts CI time a lot. SnappBox names Nx.
 >
+> **Example: a stale cache hit that shipped the wrong API URL**
+>
+> ```json
+> // ✗ Bug: NEXT_PUBLIC_API_URL changed for production, but turbo saw no input change
+> $ NEXT_PUBLIC_API_URL=https://api.example.ir turbo run build --filter=web
+> web:build: cache hit, replaying logs 8f3a2c1d9e0b
+> // → production bundle still calls https://staging-api.example.ir
+>
+> // ✓ Fix (turbo.json): declare env vars as task inputs
+> { "tasks": {
+>     "build": {
+>       "dependsOn": ["^build"],
+>       "env": ["NEXT_PUBLIC_*", "SENTRY_RELEASE"],
+>       "outputs": [".next/**", "!.next/cache/**"] } } }
+>
+> $ NEXT_PUBLIC_API_URL=https://api.example.ir turbo run build --filter=web
+> web:build: cache miss, executing 1b7d4e6a0c3f
+>
+> // Nx equivalent (nx.json)
+> { "targetDefaults": { "build": { "inputs": ["default", "^default",
+>     { "env": "NEXT_PUBLIC_API_URL" }], "cache": true } } }
+> ```
+>
+> A cache is only as correct as its declared inputs. An env var inlined into the bundle that isn't listed in `env` (or `inputs` in Nx) gives a wrong cache hit, and you don't notice until production.
+>
 > **Common wrong answer:** "Turborepo is a package manager." It runs tasks on top of pnpm, npm or yarn workspaces.
 >
 > **Follow-ups:** "What breaks caching?" → Undeclared inputs (env vars not listed, generated files) give stale hits or constant misses.
@@ -74,6 +99,34 @@ tags: [interview, front-end-interview, architecture]
 > - **React as a peer dependency**, so the app never ends up with two copies of React (which breaks hooks).
 > - **Split by reason to change:** UI kit, API client, utils and config presets (eslint, tsconfig) as separate packages. Avoid a giant `shared` package everything depends on.
 >
+> **Example: "Invalid hook call" from a shared package (bug and fix)**
+>
+> ```json
+> // Browser error after using @acme/ui in apps/admin:
+> //   Invalid hook call. Hooks can only be called inside of the body of a
+> //   function component. … 3. You might have more than one copy of React
+> //   in the same app.
+>
+> $ pnpm why react --filter admin
+> admin  → react 19.1.0
+> @acme/ui → react 18.3.1        ← a second copy
+>
+> // ✗ packages/ui/package.json
+> { "dependencies": { "react": "^18.3.0" } }
+>
+> // ✓ React is provided by the app, not the library
+> { "name": "@acme/ui",
+>   "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+>   "devDependencies":  { "react": "^19.1.0", "react-dom": "^19.1.0" },
+>   "exports": { ".": "./src/index.ts" } }
+>
+> $ pnpm install && pnpm why react --filter admin
+> admin  → react 19.1.0
+> @acme/ui → react 19.1.0        ← one copy, hooks work
+> ```
+>
+> Any library that uses hooks or context (React, a router, a query client) must list it as a peer dependency. Otherwise each package may bring its own copy, and React's internal state is split between them.
+>
 > **Common wrong answer:** "Copy the component into each app." The copies drift and bugs get fixed in only one place.
 >
 > **Follow-ups:** "Why `sideEffects`?" → It tells bundlers which files can be dropped by tree shaking.
@@ -99,6 +152,37 @@ tags: [interview, front-end-interview, architecture]
 > ```
 >
 > Rules: each feature exports through `index.ts`; features don't import each other's internals (compose them in pages, or move shared logic down to `entities`); colocate tests and stories. In Next.js App Router, keep `app/` thin (routes, layouts) and import from `features/`.
+>
+> **Example: enforcing feature public APIs with plain ESLint**
+>
+> ```js
+> // eslint.config.js
+> export default [{
+>   files: ["src/**/*.{ts,tsx}"],
+>   rules: {
+>     "no-restricted-imports": ["error", { patterns: [{
+>       group: ["@/features/*/*"],          // anything deeper than the feature root
+>       message: "Import from the feature's public API, e.g. '@/features/cart'.",
+>     }] }],
+>   },
+> }];
+>
+> // src/features/cart/index.ts (the public API)
+> export { CartDrawer } from "./ui/CartDrawer";
+> export { useCart } from "./model/useCart";
+> export type { CartLine } from "./model/types";
+>
+> // src/features/checkout/ui/Summary.tsx
+> import { useCartStore } from "@/features/cart/model/cart.store";   // ✗
+> // $ npx eslint src
+> // src/features/checkout/ui/Summary.tsx
+> //   1:1  error  '@/features/cart/model/cart.store' import is restricted from being
+> //               used by a pattern. Import from the feature's public API, e.g.
+> //               '@/features/cart'  no-restricted-imports
+> import { useCart } from "@/features/cart";                          // ✓
+> ```
+>
+> Now the cart team can rename or move `cart.store.ts` freely. Only `index.ts` is a contract, and CI catches anyone who reaches past it.
 >
 > **Common wrong answer:** "There's one correct structure." What matters is consistency and enforced dependency direction.
 >

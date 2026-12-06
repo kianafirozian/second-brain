@@ -41,6 +41,37 @@ tags: [interview, front-end-interview, architecture]
 > - **Releases:** Changesets and semver, codemods for breaking changes, and a deprecation period.
 > - **Quality gates:** visual regression, axe, keyboard tests, RTL stories.
 >
+> **Example: one design-system component and its release**
+>
+> ```tsx
+> // packages/ui/src/button/Button.tsx
+> type ButtonProps = React.ComponentPropsWithRef<"button"> & {
+>   variant?: "primary" | "secondary" | "danger";
+>   size?: "sm" | "md";
+>   loading?: boolean;
+> };
+> export function Button({ variant = "primary", size = "md", loading, disabled, children, ...rest }: ButtonProps) {
+>   return (
+>     <button {...rest} disabled={disabled || loading} aria-busy={loading || undefined}
+>       className={cx("ds-btn", `ds-btn--${variant}`, `ds-btn--${size}`)}>
+>       {loading && <Spinner aria-hidden />}
+>       {children}
+>     </button>
+>   );
+> }
+> /* button.css uses tokens only:  .ds-btn--primary { background: var(--color-action); } */
+>
+> // .changeset/brave-dogs-sing.md, created with `pnpm changeset`
+> // ---
+> // "@acme/ui": minor
+> // ---
+> // Button: add `loading` (shows a spinner, sets aria-busy, blocks double submits).
+>
+> // On release: @acme/ui 3.4.0, CHANGELOG.md updated, consumers upgrade safely
+> ```
+>
+> Spreading native props and `ref` means product teams never need a fork for `type` or `onClick`. The changeset turns each PR into a semver bump and a changelog entry, and that predictability is what earns adoption.
+>
 > **Common wrong answer:** "A design system is a component library." Without tokens, guidelines, docs, governance and design-team alignment, it's just a shared folder.
 >
 > **Follow-ups:** "How do you measure adoption?" → Scan the codebase for design-system imports vs custom duplicates, and track the share of screens using tokens.
@@ -69,6 +100,33 @@ tags: [interview, front-end-interview, architecture]
 >
 > Guardrails if you use them: a shared design system and tokens, a shared auth/session contract, typed contracts between host and remotes, a performance budget per remote, and a version policy for shared singletons.
 >
+> **Example: the remote side, a version clash, and a safe fallback**
+>
+> ```ts
+> // orders/webpack.config.js (owned and deployed by the orders team)
+> new ModuleFederationPlugin({
+>   name: "orders",
+>   filename: "remoteEntry.js",
+>   exposes: { "./OrdersPage": "./src/OrdersPage" },
+>   shared: { react: { singleton: true, requiredVersion: "^19.0.0" },
+>             "react-dom": { singleton: true, requiredVersion: "^19.0.0" } },
+> });
+>
+> // ✗ Shell still on React 18 → console warning, then hook errors:
+> //   Unsatisfied version 18.3.1 from shell of shared singleton module react
+> //   (required ^19.0.0)
+>
+> // Shell: load the remote lazily, with a fallback if its CDN is down
+> const OrdersPage = lazy(() =>
+>   import("orders/OrdersPage").catch(() => ({ default: OrdersUnavailable })));
+>
+> // Cross-app communication without a shared store
+> window.dispatchEvent(new CustomEvent("cart:add", { detail: { sku: "TIRE-205-55R16", qty: 4 } }));
+> window.addEventListener("cart:add", (e) => cart.add((e as CustomEvent).detail));
+> ```
+>
+> The version warning is the main cost of micro-frontends: shared singletons have to be upgraded together across independently deployed apps. The `.catch` fallback means one team's outage doesn't white-screen the shell.
+>
 > **Common wrong answer:** "Micro-frontends make the app faster." They usually add JS and network requests. The benefit is team autonomy.
 >
 > **Follow-ups:** "How do micro-frontends communicate?" → Through URL state, custom events or a small event bus. Avoid shared global stores.
@@ -94,6 +152,31 @@ tags: [interview, front-end-interview, architecture]
 > ```
 >
 > Also: `no-restricted-imports` for banned paths (`@acme/ui/src/*`), detecting cycles (`import/no-cycle` or madge), CODEOWNERS on public APIs, and the package `exports` field, which Node and bundlers enforce.
+>
+> **Example: dependency-cruiser in a repo without Nx**
+>
+> ```js
+> // .dependency-cruiser.cjs
+> module.exports = { forbidden: [
+>   { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
+>   { name: "shared-must-not-import-features", severity: "error",
+>     from: { path: "^src/shared" }, to: { path: "^src/features" } },
+>   { name: "feature-public-api-only", severity: "error",
+>     from: { path: "^src/features/([^/]+)/" },
+>     to:   { path: "^src/features/[^/]+/.+",
+>             pathNot: ["^src/features/$1/", "^src/features/[^/]+/index\\.ts$"] } },
+> ]};
+>
+> $ npx depcruise src --config .dependency-cruiser.cjs
+>   error feature-public-api-only: src/features/checkout/ui/Summary.tsx
+>         → src/features/cart/model/cart.store.ts
+>   error no-circular: src/shared/lib/price.ts → src/shared/lib/currency.ts
+>         → src/shared/lib/price.ts
+>
+> ✘ 2 dependency violations (2 errors, 0 warnings). 214 modules, 530 dependencies cruised.
+> ```
+>
+> `$1` refers to the feature the import comes from, so a feature can use its own internals but only other features' `index.ts`. Add the command to CI and the rules are enforced on every PR.
 >
 > **Common wrong answer:** "Code review catches it." It doesn't, consistently, at scale.
 >

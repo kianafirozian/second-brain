@@ -51,6 +51,29 @@ tags: [interview, front-end-interview, performance]
 >
 > In Next.js, `<Image priority>` does this. Also check: the server's TTFB (an LCP can't beat it), render-blocking CSS delaying paint, and web fonts if the LCP element is text (`font-display: swap` or `optional`). Use the DevTools Performance panel's LCP breakdown to see which phase is slow.
 >
+> **Example:**
+>
+> Real bug: the homepage hero is the first slide of a JS carousel, so the browser can't see the image until the carousel's JS runs.
+>
+> ```text
+> before (DevTools → Performance → LCP breakdown)
+>   TTFB 400 ms | load delay 1900 ms | load time 600 ms | render delay 300 ms  → LCP 3.2 s
+>   load delay is huge: the <img> only exists after swiper.js downloads and runs
+> ```
+>
+> ```tsx
+> // ✅ render slide 1 as a real <img> in the server HTML; the carousel takes over later
+> <div className="hero">
+>   <img src="/banners/yalda-1280.avif"
+>        srcSet="/banners/yalda-640.avif 640w, /banners/yalda-1280.avif 1280w"
+>        sizes="100vw" width={1280} height={480}
+>        fetchPriority="high" alt="Yalda sale: up to 30% off phones" />
+>   <HeroCarousel slides={rest} />     {/* client, lazy, slides 2..n */}
+> </div>
+> ```
+>
+> Expected: load delay drops to about 100 ms and LCP to about 1.4 s, because the image request starts while the HTML is still parsing. (Timings illustrative.)
+>
 > **Common wrong answer:** Adding `loading="lazy"` to every image, including the hero. It delays the LCP.
 >
 > **Learn it:** [[Caching CDNs and Shared Caches]]
@@ -82,6 +105,29 @@ tags: [interview, front-end-interview, performance]
 > ```
 >
 > After first render, the same pipeline runs on every change: style → layout → paint → composite. Changing `transform` or `opacity` can skip layout and paint (compositor only), which is why they're the cheap properties to animate. Reading layout (`offsetHeight`) right after writing styles forces a synchronous layout (layout thrashing).
+>
+> **Example:**
+>
+> Real case: a Persian site loads its font with `@import` inside its CSS, which builds a chain of round trips before the first paint.
+>
+> ```css
+> /* ❌ app.css */
+> @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap');
+> /* HTML → app.css → fonts.googleapis.com CSS → fonts.gstatic.com woff2
+>    3 round trips (+2 new connections) before text can render in the right font */
+> ```
+>
+> ```html
+> <!-- ✅ self-host, preload the one weight used above the fold -->
+> <link rel="preload" href="/fonts/vazirmatn-400.woff2" as="font" type="font/woff2" crossorigin>
+> <style>
+>   @font-face { font-family: Vazirmatn; src: url(/fonts/vazirmatn-400.woff2) format('woff2');
+>                font-weight: 400; font-display: swap; }
+>   body { font-family: Vazirmatn, Tahoma, sans-serif; }
+> </style>
+> ```
+>
+> Expected: in the Network panel's waterfall the font now starts in parallel with the CSS instead of after it, and first paint on a slow 4G profile moves several hundred ms earlier. `crossorigin` is required on font preloads even for same-origin files, or the font downloads twice.
 >
 > **Follow-ups:** "`defer` vs `async`?" → `defer` keeps order and waits for parsing; `async` runs whenever ready.
 >
@@ -120,6 +166,29 @@ tags: [interview, front-end-interview, performance]
 > ```
 >
 > Don't over-split: dozens of tiny chunks cost requests and compression efficiency. Watch for shared dependencies being duplicated across chunks (the bundler's `splitChunks`/`manualChunks` settings), and for a chunk being imported eagerly somewhere else, which silently undoes the split.
+>
+> **Example:**
+>
+> Real result from splitting an admin panel built with Vite + React Router:
+>
+> ```tsx
+> // router.tsx: heavy screens load only when visited
+> const router = createBrowserRouter([
+>   { path: '/orders', element: <OrdersPage /> },
+>   { path: '/products/:id/edit', lazy: () => import('./pages/ProductEditor') },  // rich-text editor
+>   { path: '/reports', lazy: () => import('./pages/Reports') },                  // chart library
+> ])
+> // ProductEditor.tsx / Reports.tsx export `Component` (React Router's lazy-route convention)
+> ```
+>
+> ```text
+> vite build, before                                         after
+> dist/assets/index-a1b2.js   812 kB │ gzip: 248 kB         index-c3d4.js          296 kB │ gzip:  92 kB
+>                                                            ProductEditor-e5f6.js  401 kB │ gzip: 121 kB
+>                                                            Reports-g7h8.js        115 kB │ gzip:  35 kB
+> ```
+>
+> Bug to watch for: `Header.tsx` still had `import { RichEditor } from '@/components'`, and that one eager import pulled the editor back into `index`. Search for static imports of anything you split. (Sizes illustrative.)
 >
 > **Learn it:** [[JavaScript Modules]] · [[React Suspense and Error Boundaries]]
 
