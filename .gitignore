@@ -12,5 +12,5 @@ raw/
 
 .DS_Store
 
-# Independent local arcade checkout (symlink)
+# Independent local arcade repository
 /secondBrain-arcade
