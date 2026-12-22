@@ -70,5 +70,5 @@ Here revision wins and equal revisions keep the first copy. Keep the highest rev
 
 [^1]: [[JavaScript Collections and Immutability]] and [[JavaScript Designing Testable Modules]] for the underlying behavior. [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] · [[src 2026-12-15 javascript libraries]].
 
-> [!lesson-nav] JavaScript · 54 of 62
+> [!lesson-nav] JavaScript · 54 of 63
 > [[JavaScript Scenario - Importing Sparse Salaries|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scenario - A Failing Company Batch|Next → Scenario - A Failing Company Batch]]

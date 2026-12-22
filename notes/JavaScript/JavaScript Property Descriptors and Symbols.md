@@ -79,5 +79,5 @@ Clone the record while preserving descriptors.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN enumerability, Object descriptors and Symbol. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 22 of 62
+> [!lesson-nav] JavaScript · 22 of 63
 > [[JavaScript Regular Expressions|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Proxy and Reflect|Next → Proxy and Reflect]]

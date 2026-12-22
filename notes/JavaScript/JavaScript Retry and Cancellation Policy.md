@@ -86,5 +86,5 @@ Simulate a 400 and count calls.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN AbortSignal, Fetch and promise rejection. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 28 of 62
+> [!lesson-nav] JavaScript · 28 of 63
 > [[JavaScript Concurrency and Backpressure|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Memory and Resource Lifetimes|Next → Memory and Resource Lifetimes]]

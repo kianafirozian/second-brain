@@ -174,5 +174,5 @@ Make the fallback mutate the input. Which test catches it?
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — TC39 finished proposals, Node globals and MDN compatibility data. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 1 of 62
+> [!lesson-nav] JavaScript · 1 of 63
 > [[_JavaScript|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Values and Types|Next → Values and Types]]

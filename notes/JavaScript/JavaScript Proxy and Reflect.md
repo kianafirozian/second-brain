@@ -81,5 +81,5 @@ Forward with target[key] instead. Which access disappears?
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN metaprogramming, Proxy traps and Reflect. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 23 of 62
+> [!lesson-nav] JavaScript · 23 of 63
 > [[JavaScript Property Descriptors and Symbols|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Internationalization|Next → Internationalization]]

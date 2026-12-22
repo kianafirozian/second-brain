@@ -77,5 +77,5 @@ Sort names with different accents, then require stable pagination.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — ECMA-402 and MDN Intl guide. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 24 of 62
+> [!lesson-nav] JavaScript · 24 of 63
 > [[JavaScript Proxy and Reflect|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Binary Data and Typed Arrays|Next → Binary Data and Typed Arrays]]

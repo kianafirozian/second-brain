@@ -59,4 +59,4 @@ Follow [[_JavaScript#Learn in three passes|the job search learning path]]. After
 - For a design answer, change one assumption and say whether your decision still holds. Try [[JavaScript Capstone - Searchable Job Feed]] with an unbounded input.
 
 > [!lesson-nav] JavaScript Interview
-> [[JavaScript Capstone - Searchable Job Feed|← Previous]] · [[index|All topics]] · [[JavaScript Interview - Standards and Modules|Next → Standards and Modules]]
+> [[JavaScript Game - Foundations|← Previous]] · [[index|All topics]] · [[JavaScript Interview - Standards and Modules|Next → Standards and Modules]]

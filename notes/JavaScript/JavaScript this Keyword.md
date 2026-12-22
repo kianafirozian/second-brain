@@ -181,5 +181,5 @@ Bind the increment twice and compare identities.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN Function bind, call, apply and arrow functions. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 4 of 62
+> [!lesson-nav] JavaScript · 4 of 63
 > [[JavaScript Scope and Closures|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Prototypes and Classes|Next → Prototypes and Classes]]

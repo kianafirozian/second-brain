@@ -82,5 +82,5 @@ Use two separate limiters with concurrency one.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript libraries]] — package · p-limit 7.3.3 API, queue clearing and promise composition. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 50 of 62
+> [!lesson-nav] JavaScript · 50 of 63
 > [[JavaScript Axios and Native Fetch|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Vitest and Native Testing|Next → Vitest and Native Testing]]

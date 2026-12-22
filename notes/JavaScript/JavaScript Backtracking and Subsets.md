@@ -89,5 +89,5 @@ Replace path.slice() with path.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] — Algorithms · MIT 6.006 lecture 15 and [[Programming Fundamentals Recursion and Dynamic Programming]]. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 43 of 62
+> [!lesson-nav] JavaScript · 43 of 63
 > [[JavaScript Dependency Ordering and Cycles|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Dynamic Programming and Edit Distance|Next → Dynamic Programming and Edit Distance]]

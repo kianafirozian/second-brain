@@ -99,5 +99,5 @@ Remove the terminal flag and insert go and golang.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] — Algorithms · MIT 6.006 lectures 6–7 and NIST trie via [[Programming Fundamentals Trees, Heaps and Tries]]. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 40 of 62
+> [!lesson-nav] JavaScript · 40 of 63
 > [[JavaScript Heaps and Top K|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Graph Traversal and Shortest Paths|Next → Graph Traversal and Shortest Paths]]

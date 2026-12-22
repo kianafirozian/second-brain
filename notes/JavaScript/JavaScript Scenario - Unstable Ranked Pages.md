@@ -71,5 +71,5 @@ Yes, for distinct stable ids at a fixed dataset revision. Compare descending fin
 
 [^1]: [[JavaScript Stable Merge Sort]] and [[JavaScript Designing Testable Modules]] for the underlying behavior. [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] · [[src 2026-12-15 javascript libraries]].
 
-> [!lesson-nav] JavaScript · 57 of 62
+> [!lesson-nav] JavaScript · 57 of 63
 > [[JavaScript Scenario - Cache Eviction Under Load|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scenario - Prerequisite Cycle Report|Next → Scenario - Prerequisite Cycle Report]]

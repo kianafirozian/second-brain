@@ -200,5 +200,5 @@ Allow surrounding spaces without allowing blank input.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN Number, equality and operators. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 2 of 62
+> [!lesson-nav] JavaScript · 2 of 63
 > [[JavaScript Overview|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scope and Closures|Next → Scope and Closures]]

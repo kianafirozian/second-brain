@@ -89,5 +89,5 @@ Return the first open id without allocating a list.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN Array reference and indexed collections. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 15 of 62
+> [!lesson-nav] JavaScript · 15 of 63
 > [[JavaScript Operators and Destructuring|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Implementing Map Filter and Find|Next → Implementing Map Filter and Find]]

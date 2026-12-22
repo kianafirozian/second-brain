@@ -78,5 +78,5 @@ What if the entire options argument is null?
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN operators, destructuring, statements and strict mode. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 14 of 62
+> [!lesson-nav] JavaScript · 14 of 63
 > [[JavaScript What Is New|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Array Method Selection|Next → Array Method Selection]]

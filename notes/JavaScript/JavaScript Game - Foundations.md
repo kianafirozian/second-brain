@@ -222,5 +222,5 @@ tags: [game, javascript]
 
 [[_JavaScript|JavaScript]] · [[_JavaScript Interview|Interview bank]]
 
-> [!lesson-nav] JavaScript Game · 1 of 1
-> [[_JavaScript|← JavaScript]] · [[index|All topics]]
+> [!lesson-nav] JavaScript · 63 of 63
+> [[JavaScript Capstone - Searchable Job Feed|← Previous]] · [[_JavaScript|Topic map]] · [[_JavaScript Interview|Next → JavaScript Interview]]

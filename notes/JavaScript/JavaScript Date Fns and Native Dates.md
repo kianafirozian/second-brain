@@ -78,5 +78,5 @@ Change the rule to complete 24-hour periods.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript libraries]] — package · date-fns 4.4.0 differenceInCalendarDays and MDN Temporal. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 48 of 62
+> [!lesson-nav] JavaScript · 48 of 63
 > [[JavaScript Zod and Runtime Validation|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Axios and Native Fetch|Next → Axios and Native Fetch]]

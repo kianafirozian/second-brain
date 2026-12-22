@@ -201,5 +201,5 @@ Mount twice, close one, fire once.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN closures and EventTarget. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 3 of 62
+> [!lesson-nav] JavaScript · 3 of 63
 > [[JavaScript Values and Types|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript this Keyword|Next → this Keyword]]

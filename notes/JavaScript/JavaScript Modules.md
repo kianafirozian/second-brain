@@ -207,5 +207,5 @@ Mutate a.store and check both other imports.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN modules and Node ESM resolution. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 6 of 62
+> [!lesson-nav] JavaScript · 6 of 63
 > [[JavaScript Prototypes and Classes|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Event Loop|Next → Event Loop]]

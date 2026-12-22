@@ -78,5 +78,5 @@ Take the first two visible characters of an accented title.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN String, Unicode normalization and Intl.Segmenter. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 19 of 62
+> [!lesson-nav] JavaScript · 19 of 63
 > [[JavaScript Function Composition and Memoization|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Numbers BigInt and JSON|Next → Numbers BigInt and JSON]]

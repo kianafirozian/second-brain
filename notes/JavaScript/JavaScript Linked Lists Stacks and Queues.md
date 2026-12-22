@@ -95,5 +95,5 @@ Reverse the policy for an undo stack.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] — Algorithms · MIT 6.006 lecture 2 and [[Programming Fundamentals Arrays, Lists, Stacks and Queues]]. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 38 of 62
+> [!lesson-nav] JavaScript · 38 of 63
 > [[JavaScript Stable Merge Sort|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Heaps and Top K|Next → Heaps and Top K]]

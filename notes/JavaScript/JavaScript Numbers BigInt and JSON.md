@@ -77,5 +77,5 @@ Send the same id to an older consumer.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN Number, Math, BigInt and JSON. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 20 of 62
+> [!lesson-nav] JavaScript · 20 of 63
 > [[JavaScript Strings and Unicode|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Regular Expressions|Next → Regular Expressions]]

@@ -86,5 +86,5 @@ Delete the clearTimeout line.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript libraries]] — package · Vitest 5.1.2 mocks, fake timers and node:test. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 51 of 62
+> [!lesson-nav] JavaScript · 51 of 63
 > [[JavaScript P Limit and Task Queues|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scenario - Stale Search Results|Next → Scenario - Stale Search Results]]

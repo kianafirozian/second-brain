@@ -93,5 +93,5 @@ Add a direct edge from js to api with cost 9 and two edges costing 1 each.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] — Algorithms · MIT 6.006 lecture 9 and [[Programming Fundamentals Graphs, BFS and DFS]]. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 41 of 62
+> [!lesson-nav] JavaScript · 41 of 63
 > [[JavaScript Search Trees and Tries|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Dependency Ordering and Cycles|Next → Dependency Ordering and Cycles]]

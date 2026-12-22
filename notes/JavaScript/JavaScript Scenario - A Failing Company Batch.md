@@ -70,5 +70,5 @@ Keep a failure record in the original position. Use a synthetic rejection to exe
 
 [^1]: [[JavaScript Concurrency and Backpressure]] and [[JavaScript Promises and Async Await]] for the underlying behavior. [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] · [[src 2026-12-15 javascript libraries]].
 
-> [!lesson-nav] JavaScript · 55 of 62
+> [!lesson-nav] JavaScript · 55 of 63
 > [[JavaScript Scenario - Duplicate Jobs Across Pages|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scenario - Cache Eviction Under Load|Next → Scenario - Cache Eviction Under Load]]

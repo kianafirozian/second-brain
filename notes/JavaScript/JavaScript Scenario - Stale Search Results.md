@@ -76,5 +76,5 @@ Here only the latest submission owns results, errors and the spinner. Increment 
 
 [^1]: [[JavaScript Fetch and Cancellation]] and [[JavaScript Concurrency and Backpressure]] for the underlying behavior. [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] · [[src 2026-12-15 javascript libraries]].
 
-> [!lesson-nav] JavaScript · 52 of 62
+> [!lesson-nav] JavaScript · 52 of 63
 > [[JavaScript Vitest and Native Testing|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Scenario - Importing Sparse Salaries|Next → Scenario - Importing Sparse Salaries]]

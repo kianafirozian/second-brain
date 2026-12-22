@@ -83,5 +83,5 @@ Return every pair. What happens with n equal values?
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] · [[src 2026-12-15 javascript algorithms]] — Algorithms · MIT 6.006 lecture 4 and [[Programming Fundamentals Hash Maps and Sets]]. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 34 of 62
+> [!lesson-nav] JavaScript · 34 of 63
 > [[JavaScript Complexity and Correctness Proofs|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Two Pointers and Sliding Windows|Next → Two Pointers and Sliding Windows]]

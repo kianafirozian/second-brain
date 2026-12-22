@@ -82,5 +82,5 @@ Does this test prove memory was reclaimed?
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN memory management, WeakMap, WeakRef and FinalizationRegistry. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 29 of 62
+> [!lesson-nav] JavaScript · 29 of 63
 > [[JavaScript Retry and Cancellation Policy|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Workers and Shared Memory|Next → Workers and Shared Memory]]

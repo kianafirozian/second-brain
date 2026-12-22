@@ -127,6 +127,7 @@ JavaScript Scenario - Unicode Search Highlights
 JavaScript Scenario - Expiring an Interview Deadline
 JavaScript Scenario - Disposing a Live Feed
 JavaScript Capstone - Searchable Job Feed
+JavaScript Game - Foundations
 
 _JavaScript Interview
 JavaScript Interview - Standards and Modules

@@ -78,5 +78,5 @@ Change scores to include NaN.
 
 [^lab]: [[src 2026-12-15 javascript language and runtimes]] — MDN closures, modules and object immutability. The job-feed constraints and exercises are teaching examples.
 
-> [!lesson-nav] JavaScript · 32 of 62
+> [!lesson-nav] JavaScript · 32 of 63
 > [[JavaScript Measuring Performance|← Previous]] · [[_JavaScript|Topic map]] · [[JavaScript Complexity and Correctness Proofs|Next → Complexity and Correctness Proofs]]
